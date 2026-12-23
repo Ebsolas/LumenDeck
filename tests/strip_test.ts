@@ -18,6 +18,10 @@ import {
 } from "../src/shared/strip.ts";
 import { type LumenConfig, normalizeConfig } from "../src/shared/config.ts";
 import { percentOf, psDialById, sliderById } from "../src/shared/clamp.ts";
+import {
+  stripClassicMockSvg,
+  stripIconMockSvg,
+} from "../scripts/generate_icons.ts";
 
 const LAYOUT_DIR = path.join(
   import.meta.dirname ?? ".",
@@ -35,28 +39,47 @@ Deno.test("strip layout ids map to plugin JSON files", () => {
   assertEquals(stripLayoutPath("icon"), "layouts/icon.json");
 });
 
+type LayoutFile = {
+  id: string;
+  items: { key: string; type: string; rect?: number[] }[];
+};
+
+function readLayout(name: string): LayoutFile {
+  return JSON.parse(
+    fs.readFileSync(path.join(LAYOUT_DIR, name), "utf8"),
+  ) as LayoutFile;
+}
+
 Deno.test("shipped encoder layouts have expected keys", () => {
-  const classic = JSON.parse(
-    fs.readFileSync(path.join(LAYOUT_DIR, "classic.json"), "utf8"),
-  ) as { id: string; items: { key: string; type: string }[] };
-  const bar = JSON.parse(
-    fs.readFileSync(path.join(LAYOUT_DIR, "bar.json"), "utf8"),
-  ) as { id: string; items: { key: string; type: string }[] };
-  const icon = JSON.parse(
-    fs.readFileSync(path.join(LAYOUT_DIR, "icon.json"), "utf8"),
-  ) as { id: string; items: { key: string; type: string }[] };
+  const classic = readLayout("classic.json");
+  const bar = readLayout("bar.json");
+  const icon = readLayout("icon.json");
   assertEquals(classic.id, "classic");
   assertEquals(bar.id, "bar");
   assertEquals(icon.id, "icon");
   const keys = (layout: { items: { key: string }[] }) =>
     layout.items.map((i) => i.key).sort();
-  assertEquals(keys(classic), ["background", "icon", "title", "value"]);
+  // classic: label + value only. An empty icon item would make OpenDeck
+  // paste the encoder state image (glyph + label stacked).
+  assertEquals(keys(classic), ["background", "title", "value"]);
   assertEquals(keys(bar), ["background", "indicator", "title", "value"]);
-  assertEquals(keys(icon), ["background", "icon", "title"]);
+  // icon: glyph only. An empty title item would fall back to the action name.
+  assertEquals(keys(icon), ["background", "icon"]);
+  assertEquals(classic.items.find((i) => i.key === "icon"), undefined);
+  assertEquals(icon.items.find((i) => i.key === "title"), undefined);
+  assertEquals(icon.items.find((i) => i.key === "value"), undefined);
   assertEquals(
     bar.items.find((i) => i.key === "indicator")?.type,
     "bar",
   );
+  for (const item of [...classic.items, ...icon.items]) {
+    const r = item.rect;
+    if (!r) continue;
+    assertEquals(r.length, 4);
+    assertEquals(r[0] >= 0 && r[1] >= 0, true, item.key);
+    assertEquals(r[0] + r[2] <= 200, true, item.key);
+    assertEquals(r[1] + r[3] <= 100, true, item.key);
+  }
 });
 
 Deno.test("hex colors clamp to #rrggbb or empty", () => {
@@ -143,16 +166,17 @@ Deno.test("swipe datagram parser", () => {
   );
 });
 
+const EMPTY_APPEARANCE = {
+  textColor: "",
+  barFillColor: "",
+  barBackgroundColor: "",
+  backgroundColor: "",
+  backgroundImage: "",
+};
+
 Deno.test("classic feedback omits indicator and uses string fields", () => {
   const payload = encoderFeedbackPayload(
-    {
-      layout: "classic",
-      textColor: "",
-      barFillColor: "",
-      barBackgroundColor: "",
-      backgroundColor: "",
-      backgroundImage: "",
-    },
+    { ...EMPTY_APPEARANCE, layout: "classic" },
     "Exposure",
     "+0.05",
     50,
@@ -161,6 +185,28 @@ Deno.test("classic feedback omits indicator and uses string fields", () => {
   assertEquals(payload.value, "+0.05");
   assertEquals(payload.indicator, undefined);
   assertEquals(payload.background, undefined);
+  assertEquals(payload.icon, undefined);
+});
+
+Deno.test("icon feedback is glyph-only: no title, value, or extra pixmap", () => {
+  const live = encoderFeedbackPayload(
+    { ...EMPTY_APPEARANCE, layout: "icon" },
+    "Size",
+    "20",
+    50,
+  );
+  assertEquals(live.title, undefined);
+  assertEquals(live.value, undefined);
+  assertEquals(live.icon, undefined);
+  assertEquals(live.indicator, undefined);
+  const flash = encoderFeedbackPayload(
+    { ...EMPTY_APPEARANCE, layout: "icon" },
+    "Undo",
+    "",
+    undefined,
+  );
+  assertEquals(flash.title, undefined);
+  assertEquals(flash.value, undefined);
 });
 
 Deno.test("bar feedback sends percent and optional colors", () => {
@@ -275,4 +321,17 @@ Deno.test("percentOf maps range onto 0-100", () => {
   assertEquals(percentOf(exposure, 5), 100);
   assertEquals(percentOf(exposure, 0), 50);
   assertEquals(percentOf(opacity, 1000), 100);
+});
+
+Deno.test("strip mocks are title+value or glyph, never both", () => {
+  const classic = stripClassicMockSvg();
+  assertEquals(classic.includes(">Size<"), true);
+  assertEquals(classic.includes(">Hardness<"), true);
+  assertEquals(classic.includes(">Opacity<"), true);
+  assertEquals(classic.includes(">Zoom<"), true);
+  assertEquals(classic.includes(`viewBox="0 0 ${112} ${112}"`), false);
+  const icon = stripIconMockSvg();
+  assertEquals(icon.includes(">Size<"), false);
+  assertEquals(icon.includes(">Hardness<"), false);
+  assertEquals(icon.includes(`viewBox="0 0 ${112} ${112}"`), true);
 });

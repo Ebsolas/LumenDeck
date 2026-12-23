@@ -100,9 +100,9 @@
       <input id="lightroomListenPort" type="number" />
       <label>Touch strip layout</label>
       <select id="stripLayout">
-        <option value="classic">Classic (title, icon, value)</option>
+        <option value="classic">Classic (title, value)</option>
         <option value="bar">Bar (title, value, percentage bar)</option>
-        <option value="icon">Icon (title, icon)</option>
+        <option value="icon">Icon (glyph only)</option>
       </select>
       <label>Strip text color (empty = default)</label>
       <input id="stripTextColor" placeholder="#ffffff" />
@@ -151,6 +151,7 @@
         Photoshop undo/redo or Lightroom previous/next photo; the global swipe
         fields are the fallback when a knob has no override. A tap flashes
         Reset on that section; a swipe flashes Undo / Redo / Prev / Next.
+        Classic and bar flash as text; icon layout stays glyph-only.
       </p>
     </div>
     <script>

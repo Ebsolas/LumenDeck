@@ -5,6 +5,7 @@ Device: VSDInside N4 Pro (OpenDeck namespace "n4")
 Keys: 2 rows x 5 columns (112px), left-to-right, top-to-bottom, positions 0-9
 Knobs: 4 encoders, left-to-right, positions 0-3
 Touch strip: 800x130 encoder feedback display (not an Infobar action host)
+  Default layout classic = knob name + live value (no glyph). icon = glyph only.
 
 Copy the matching JSON into:
   %APPDATA%\opendeck\profiles\<deviceId>\

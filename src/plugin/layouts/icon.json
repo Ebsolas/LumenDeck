@@ -8,17 +8,9 @@
       "rect": [0, 0, 200, 100]
     },
     {
-      "key": "title",
-      "type": "text",
-      "rect": [16, 8, 168, 22],
-      "zOrder": 1,
-      "font": { "size": 16, "weight": 600 },
-      "alignment": "left"
-    },
-    {
       "key": "icon",
       "type": "pixmap",
-      "rect": [76, 34, 48, 48],
+      "rect": [64, 14, 72, 72],
       "zOrder": 1
     }
   ]

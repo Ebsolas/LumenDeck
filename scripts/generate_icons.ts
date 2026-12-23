@@ -10,6 +10,15 @@ import { contactSheetSvg, ICON_SPECS, svgFor, TILE_SIZE } from "./icon_svgs.ts";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SVG_DIR = path.join(ROOT, "assets", "icons-src");
 const CONTACT_DIR = "<local-path>/polish-1";
+const STRIP_MOCK_DIR = "<local-path>/polish-1b";
+
+const PS_STRIP_SECTIONS: Array<{ file: string; title: string; value: string }> =
+  [
+    { file: "ps-size", title: "Size", value: "20" },
+    { file: "ps-hard", title: "Hardness", value: "100" },
+    { file: "ps-opacity", title: "Opacity", value: "100" },
+    { file: "ps-zoom", title: "Zoom", value: "100" },
+  ];
 
 function rsvg(): string {
   for (const c of ["rsvg-convert", "/usr/bin/rsvg-convert"]) {
@@ -85,6 +94,9 @@ export function writePluginAssets(pluginRoot: string): string[] {
   if (fs.existsSync(CONTACT_DIR)) {
     written.push(...writeContactSheets(CONTACT_DIR));
   }
+  if (fs.existsSync(STRIP_MOCK_DIR)) {
+    written.push(...writeStripMocks(STRIP_MOCK_DIR));
+  }
   return written;
 }
 
@@ -131,8 +143,94 @@ export function writeContactSheets(outDir: string): string[] {
   return written;
 }
 
+function tileInner(file: string): string {
+  const spec = ICON_SPECS.find((s) => s.file === file);
+  if (!spec) throw new Error(`unknown icon ${file}`);
+  return svgFor(spec)
+    .replace(/<\?xml[^>]*>/, "")
+    .replace(/<\/?svg[^>]*>/g, "")
+    .trim();
+}
+
+/** Approximate 800×100 classic strip: four PS knobs, title + value, no glyph. */
+export function stripClassicMockSvg(): string {
+  const parts = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 100" width="800" height="100">`,
+    `<rect width="800" height="100" fill="#000000"/>`,
+  ];
+  PS_STRIP_SECTIONS.forEach((cell, i) => {
+    const x = i * 200;
+    if (i > 0) {
+      parts.push(
+        `<line x1="${x}" y1="10" x2="${x}" y2="90" stroke="#2a2d33" stroke-width="1"/>`,
+      );
+    }
+    parts.push(
+      `<text x="${
+        x + 100
+      }" y="36" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="16" font-weight="600">${cell.title}</text>`,
+      `<text x="${
+        x + 100
+      }" y="78" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="28" font-weight="600">${cell.value}</text>`,
+    );
+  });
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+/** Approximate 800×100 icon strip: four PS knobs, glyph only. */
+export function stripIconMockSvg(): string {
+  const parts = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 100" width="800" height="100">`,
+    `<rect width="800" height="100" fill="#000000"/>`,
+  ];
+  PS_STRIP_SECTIONS.forEach((cell, i) => {
+    const x = i * 200;
+    if (i > 0) {
+      parts.push(
+        `<line x1="${x}" y1="10" x2="${x}" y2="90" stroke="#2a2d33" stroke-width="1"/>`,
+      );
+    }
+    parts.push(
+      `<svg x="${
+        x + 64
+      }" y="14" width="72" height="72" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">${
+        tileInner(cell.file)
+      }</svg>`,
+    );
+  });
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+export function writeStripMocks(outDir: string): string[] {
+  fs.mkdirSync(outDir, { recursive: true });
+  const bin = rsvg();
+  const tmp = path.join(os.tmpdir(), "lumendeck-strip-mock");
+  fs.mkdirSync(tmp, { recursive: true });
+  const jobs: Array<{ name: string; svg: string }> = [
+    { name: "strip-mock.png", svg: stripClassicMockSvg() },
+    { name: "strip-mock-icon.png", svg: stripIconMockSvg() },
+  ];
+  const written: string[] = [];
+  for (const job of jobs) {
+    const svgPath = path.join(tmp, `${job.name}.svg`);
+    fs.writeFileSync(svgPath, job.svg);
+    const pngPath = path.join(outDir, job.name);
+    const r = spawnSync(bin, ["-o", pngPath, svgPath], { encoding: "utf8" });
+    if (r.status !== 0) {
+      throw new Error(`strip mock ${job.name}: ${r.stderr || r.stdout}`);
+    }
+    written.push(pngPath);
+  }
+  return written;
+}
+
 if ((import.meta as { main?: boolean }).main) {
   const out = process.argv[2] ?? "build/plugin/icons";
   writeIcons(out);
   if (fs.existsSync(CONTACT_DIR)) writeContactSheets(CONTACT_DIR);
+  if (fs.existsSync(STRIP_MOCK_DIR)) writeStripMocks(STRIP_MOCK_DIR);
 }

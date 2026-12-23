@@ -81,6 +81,11 @@ Deno.test("glyph SVG set covers every catalog icon", () => {
     const name = a.icon.split("/").pop() ?? "";
     assertEquals(files.has(name), true, `no glyph for ${a.icon}`);
   }
+  assertEquals(
+    files.has("lr-r0"),
+    true,
+    "rating 0 glyph missing from ICON_SPECS",
+  );
 });
 
 Deno.test("kept OpenDeck titles are one word", () => {

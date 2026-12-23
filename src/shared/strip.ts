@@ -251,10 +251,12 @@ export function encoderFeedbackPayload(
   percent: number | undefined,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
-  payload.title = appearance.textColor
-    ? { value: title, color: appearance.textColor }
-    : title;
+  // icon layout is glyph-only: omit title/value so a 1 s flash cannot stack text
+  // on the pixmap. classic/bar are text-only (no icon item in the layout JSON).
   if (appearance.layout !== "icon") {
+    payload.title = appearance.textColor
+      ? { value: title, color: appearance.textColor }
+      : title;
     payload.value = appearance.textColor
       ? { value: value, color: appearance.textColor }
       : value;

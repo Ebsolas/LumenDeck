@@ -116,7 +116,7 @@ The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft To
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `stripLayout` | `classic` | `classic` (title + icon + value, same geometry as `$A1`), `bar` (title + value + percentage bar), `icon` (title + icon). |
+| `stripLayout` | `classic` | `classic` (title + value, no glyph), `bar` (title + value + percentage bar), `icon` (glyph only). |
 | `stripTextColor` | empty | Hex `#rgb` / `#rrggbb` for title and value. Empty keeps the renderer default. |
 | `stripBarFillColor` | empty | Bar fill when layout is `bar`. |
 | `stripBarBackgroundColor` | empty | Bar track when layout is `bar`. |
@@ -136,9 +136,9 @@ The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft To
 | LumenDeck Lightroom | Previous / next photo | Reset that slider | Knob page cycle |
 | LumenDeck Lightroom Library | Previous / next photo | Reset that slider | Knob page cycle |
 
-The strip section then shows that word (or the new page name) for about a second, then the live knob value. Icons are glyphs; the classic layout still draws a title and a value as text, never a second copy of the same word inside the PNG.
+The strip section then shows that word (or the new page name) for about a second, then the live knob value. The flash follows the layout rule: classic and bar stay text-only (knob name + Reset / Toggle / Undo / …); icon stays glyph-only. Glyph PNGs never bake a second copy of the label.
 
-Empty color fields keep today’s look. `classic` with no overrides is the previous `$A1` title/icon/value layout.
+Empty color fields keep today’s look. `classic` is title + live value, stacked on the 200×100 cell. `icon` is the encoder state image only.
 
 **Parity (short):**
 
