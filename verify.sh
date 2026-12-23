@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+ARCH=(podman exec -w "$ROOT" arch)
+
+fail() {
+  printf '%s\n' "$1"
+  exit 1
+}
+
+run() {
+  local out ec
+  set +e
+  out="$("${ARCH[@]}" "$@" 2>&1)"
+  ec=$?
+  set -e
+  if [ "$ec" -ne 0 ]; then
+    fail "$out"
+  fi
+}
+
+run deno fmt --check .
+run deno lint
+run deno check src/plugin/main.ts src/shared/protocol.ts src/shared/commands.ts src/profiles/build.ts scripts/build.ts scripts/generate_icons.ts tests/protocol_test.ts tests/clamp_test.ts tests/commands_test.ts tests/net_auth_test.ts tests/bridge_test.ts tests/plugin_smoke_test.ts tests/profile_test.ts
+run deno test -A --fail-fast tests/
+
+set +e
+lua_out="$(cd "$ROOT" && luajit tests/lua/run.lua 2>&1)"
+lua_ec=$?
+set -e
+if [ "$lua_ec" -ne 0 ]; then
+  fail "$lua_out"
+fi
+
+printf 'verify: OK\n'
