@@ -21,7 +21,7 @@ run() {
 
 run deno fmt --check .
 run deno lint
-run deno check src/plugin/main.ts src/shared/protocol.ts src/shared/commands.ts src/shared/config.ts src/shared/strip.ts src/plugin/bridge.ts src/plugin/manifest.ts src/profiles/build.ts scripts/build.ts scripts/generate_icons.ts tests/protocol_test.ts tests/clamp_test.ts tests/commands_test.ts tests/net_auth_test.ts tests/bridge_test.ts tests/plugin_smoke_test.ts tests/profile_test.ts tests/ps_descriptors_test.ts tests/config_test.ts tests/manifest_test.ts tests/uxp_panel_test.ts tests/lr_init_test.ts tests/strip_test.ts
+run deno check src/plugin/main.ts src/shared/protocol.ts src/shared/commands.ts src/shared/config.ts src/shared/strip.ts src/plugin/bridge.ts src/plugin/manifest.ts src/profiles/build.ts scripts/build.ts scripts/generate_icons.ts src/simulator/main.ts src/simulator/http.ts src/simulator/session.ts tests/protocol_test.ts tests/clamp_test.ts tests/commands_test.ts tests/net_auth_test.ts tests/bridge_test.ts tests/plugin_smoke_test.ts tests/profile_test.ts tests/ps_descriptors_test.ts tests/config_test.ts tests/manifest_test.ts tests/uxp_panel_test.ts tests/lr_init_test.ts tests/strip_test.ts tests/strip_input_test.ts tests/simulator_test.ts
 run deno test -A --fail-fast tests/
 
 set +e

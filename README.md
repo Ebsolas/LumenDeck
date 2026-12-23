@@ -13,6 +13,8 @@ Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 - Slider/dial clamping and Lightroom knob pages
 - Lua modules under luajit with a stubbed `Lr*` API
 - Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (`showOk`, no `showAlert`) against a fake OpenDeck WebSocket
+- Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle
+- Simulator: talks to `BridgeHub` over the real protocol, CSRF/origin blocks, token never appears in the UI JSON
 - Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
 - Profile JSON shape against OpenDeck 2.14.3 disk schema
 - Generated PNG icons, packaged zip/ccx/iso (host build)
@@ -59,7 +61,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
 ## Windows install
 
-1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin (`opendeck-akp05`).
+1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin. For strip tap / long press / swipe, install `opendeck-akp05-lumen1.plugin.zip` from this ISO (folder name matches stock). To restore stock v0.12.0, install `opendeck-akp05.plugin.zip` instead.
 2. **Node.js 20+ LTS** is required if you use the `.cjs` plugin entry (`CodePath`). If `bin/lumendeck.exe` is present, OpenDeck uses `CodePathWin` and Node is not required for the deck plugin.
 3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`.
 4. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\` exists. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
@@ -88,7 +90,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 - Photoshop **Run Action**: set action set + action name in the PI.
 - Lightroom **Apply Preset**: set the preset name in the PI.
 - Lightroom knob pages: the **Knob Page** key cycles Tone / Range / Color / Presence. Push a develop knob to reset that slider.
-- N4 Pro touch strip: layout and colors are global (`stripLayout`, `stripTextColor`, `stripBarFillColor`, `stripBarBackgroundColor`, `stripBackgroundColor`, `stripBackgroundImage`). Per-knob **Knob / strip tap** is `pressAction`: `reset` (default) or `none`.
+- N4 Pro touch strip: layout and colors are global (`stripLayout`, `stripTextColor`, `stripBarFillColor`, `stripBarBackgroundColor`, `stripBackgroundColor`, `stripBackgroundImage`). Per-knob **Knob / strip tap** is `tapAction` (`reset` default, `toggle`, `none`; legacy `pressAction` still read). **Strip long press** is `longPressAction` (`page.cycle` default). Swipes are global `swipeLeftAction` / `swipeRightAction` (knob pages; OpenDeck will not switch profiles from this plugin). UDP port `stripSwipePort` (default 19844, `0` off).
 
 ## N4 Pro touch strip
 
@@ -104,7 +106,10 @@ The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft To
 | `stripBarBackgroundColor` | empty | Bar track when layout is `bar`. |
 | `stripBackgroundColor` | empty | Optional per-section solid fill (1×1 PNG data URL). |
 | `stripBackgroundImage` | empty | Optional per-section pixmap (plugin-relative path or data URL). |
-| `pressAction` (per knob) | `reset` | Strip tap is a knob press in akp05 v0.12.0. `reset` keeps current push-to-reset / page-cycle; `none` ignores the press. |
+| `tapAction` (per knob) | `reset` | Strip tap (`touchTap` from patched akp05) or stock `dialDown`. `reset`, `toggle` (min/max), `none`. Legacy `pressAction` is still read if `tapAction` is absent. |
+| `longPressAction` (per knob) | `page.cycle` | `touchTap.hold=true` only. `page.cycle`, `reset`, `toggle`, `none`. Never invented by a timer. |
+| `swipeLeftAction` / `swipeRightAction` | `page.prev` / `page.next` | UDP swipe from patched akp05. Lightroom knob pages. OpenDeck blocks `SwitchProfile` from this plugin. |
+| `stripSwipePort` | `19844` | UDP bind on 127.0.0.1. `0` disables. |
 
 Empty color fields keep today’s look. `classic` with no overrides is the previous `$A1` title/icon/value layout.
 
@@ -118,11 +123,45 @@ Empty color fields keep today’s look. `classic` with no overrides is the previ
 | Background color / image per section | partial (layout pixmap) |
 | Full-width / GIF background | no (akp05 tiles four images into BGPIC; no GIF) |
 | Module width, transparency, borders | no |
-| Tap section | partial (same as knob press; `pressAction` reset/none) |
-| Long press, swipe, raw coordinates | no (akp05 ignores `0x38`/`0x39` and ARX; see REPORT) |
+| Tap section | yes with patched akp05 (`touchTap`); stock akp05 still maps to knob press (`dialDown` uses `tapAction`) |
+| Long press | yes with patched akp05 when HID sends a release (`hold=true`); stock akp05 has no path |
+| Swipe left/right | yes with patched akp05 via localhost UDP 19844 (OpenDeck 2.14.3 has no swipe event); stock drops `0x38`/`0x39` |
 | Strip as buttons / Touchbar Mode / weather | no (strip is encoder LCD, not an action host) |
 
-Swipe, long-press, independent Touchbar Mode, and GIF/full-width underlays need an akp05 patch (forward `0x38`/`0x39` and section taps as `touchscreenPress`, optionally raw ARX, plus a background layer under the four tiles). LumenDeck cannot send HID.
+Patched **opendeck-akp05 0.12.0-lumen1** forwards section taps as OpenDeck `touchscreenPress` → `touchTap`, and swipes as UDP JSON to `127.0.0.1:19844`. Full-width strip background is a software underlay under the four BGPIC tiles (`strip_background` in the akp05 config). GIF / Touchbar Mode / raw ARX streaming are still out of scope. LumenDeck cannot send HID.
+
+## Replace or restore the N4 Pro device plugin
+
+The zip folder name is `com.github.ambiso.opendeck-akp05.sdPlugin` for both stock and lumen1, so Install from file replaces the same plugin.
+
+**Install the strip-input patch (0.12.0-lumen1):**
+
+1. OpenDeck → Plugins → Install from file → `opendeck-akp05-lumen1.plugin.zip` (on this ISO).
+2. Leave `%APPDATA%\opendeck-akp05\config.toml` in place (`bgpic`, `vibration`, `[leds]` keep working). Optional new keys: `strip_as_knob_press` (default false), `strip_swipe_port` (default 19844, `0` off), `strip_background` (JPEG/PNG/BMP underlay).
+3. Reconnect the deck or restart OpenDeck.
+
+**Restore stock v0.12.0:**
+
+1. OpenDeck → Plugins → Install from file → `opendeck-akp05.plugin.zip` (stock zip on this ISO).
+2. Keep the same `config.toml`. Unknown lumen keys are ignored by stock.
+
+Windows-only zip: Linux/mac device-plugin binaries are not in this build.
+
+## LumenDeck Simulator
+
+`LumenDeckSimulator.exe` impersonates both the Photoshop UXP panel and the Lightroom Classic plugin over the real localhost protocol, using the token in `%APPDATA%\LumenDeck\config.json`. It logs every command to the console and to a log file, keeps fake brush/slider state, and echoes `state` so the strip shows live values.
+
+```
+LumenDeckSimulator.exe
+LumenDeckSimulator.exe --ui-port 19840 --log %APPDATA%\LumenDeck\simulator.log
+LumenDeckSimulator.exe --config-dir D:\path\to\LumenDeck --quiet
+```
+
+Open `http://127.0.0.1:19840` (loopback only). Flags: `--ui-port`, `--log`, `--config-dir`, `--quiet`.
+
+The UI does not expose the pairing token. Other web pages cannot drive it: Origin allowlist, CSRF header plus HttpOnly SameSite cookie, no CORS, `X-Frame-Options: DENY`.
+
+Start the OpenDeck LumenDeck plugin first so the simulator can connect. Photoshop and Lightroom should be closed, or they will compete for the same ports.
 
 ## N4 Pro knob RGB
 

@@ -172,6 +172,44 @@ function main(): void {
   copyDir(lrDest, path.join(DIST, "LumenDeck.lrplugin"));
   copyDir(pluginRoot, path.join(DIST, PLUGIN_DIR_NAME));
 
+  const simWin = path.join(DIST, "LumenDeckSimulator.exe");
+  const simCompile = spawnSync("deno", [
+    "compile",
+    "-A",
+    "--no-check",
+    "--target",
+    "x86_64-pc-windows-msvc",
+    "-o",
+    simWin,
+    path.join(ROOT, "src/simulator/main.ts"),
+  ], { cwd: ROOT, encoding: "utf8" });
+  if (simCompile.status !== 0 || !fs.existsSync(simWin)) {
+    process.stderr.write(
+      simCompile.stderr || simCompile.stdout || "simulator compile failed\n",
+    );
+    throw new Error("simulator windows compile failed");
+  }
+  {
+    const hdr = fs.readFileSync(simWin).subarray(0, 2).toString("ascii");
+    if (hdr !== "MZ") throw new Error("simulator exe is not a Windows PE");
+  }
+
+  const stockAkp =
+    "<local-path>";
+  const patchedAkp =
+    "<local-path>/dist-lumen/opendeck-akp05-lumen1.plugin.zip";
+  if (!fs.existsSync(stockAkp)) {
+    throw new Error(`missing stock akp05 zip: ${stockAkp}`);
+  }
+  if (!fs.existsSync(patchedAkp)) {
+    throw new Error(`missing patched akp05 zip: ${patchedAkp}`);
+  }
+  fs.copyFileSync(stockAkp, path.join(DIST, "opendeck-akp05.plugin.zip"));
+  fs.copyFileSync(
+    patchedAkp,
+    path.join(DIST, "opendeck-akp05-lumen1.plugin.zip"),
+  );
+
   const sums: string[] = [];
   function walk(dir: string): void {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -192,6 +230,8 @@ function main(): void {
   copyDir(DIST, destRoot);
 
   const iso = path.join(destRoot, "deck-adobe.iso");
+  const isoTmp = path.join(destRoot, `deck-adobe.iso.tmp.${process.pid}`);
+  if (fs.existsSync(isoTmp)) fs.unlinkSync(isoTmp);
   const isoR = spawnSync("xorriso", [
     "-as",
     "mkisofs",
@@ -200,13 +240,19 @@ function main(): void {
     "-V",
     "DECK_ADOBE",
     "-o",
-    iso,
+    isoTmp,
     DIST,
   ], { encoding: "utf8" });
   if (isoR.status !== 0) {
     process.stderr.write(isoR.stderr || "xorriso failed\n");
+    try {
+      fs.unlinkSync(isoTmp);
+    } catch {
+      // ignore
+    }
     throw new Error("xorriso failed");
   }
+  fs.renameSync(isoTmp, iso);
   const listing = spawnSync("xorriso", ["-indev", iso, "-ls", "/"], {
     encoding: "utf8",
   });

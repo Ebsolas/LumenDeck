@@ -5,10 +5,15 @@ import {
   encoderFeedbackPayload,
   normalizeBackgroundImage,
   normalizeHexColor,
+  normalizeLongPressAction,
   normalizePressAction,
   normalizeStripLayout,
+  normalizeSwipeAction,
+  parseSwipeDatagram,
   solidColorDataUrl,
   stripLayoutPath,
+  swipeDelta,
+  tapActionFromSettings,
 } from "../src/shared/strip.ts";
 import { type LumenConfig, normalizeConfig } from "../src/shared/config.ts";
 import { percentOf, psDialById, sliderById } from "../src/shared/clamp.ts";
@@ -77,6 +82,39 @@ Deno.test("press action defaults to reset", () => {
   assertEquals(normalizePressAction("none"), "none");
   assertEquals(normalizePressAction("NONE"), "reset");
   assertEquals(normalizePressAction(""), "reset");
+});
+
+Deno.test("tapAction falls back to legacy pressAction", () => {
+  assertEquals(tapActionFromSettings({}), "reset");
+  assertEquals(tapActionFromSettings({ pressAction: "none" }), "none");
+  assertEquals(tapActionFromSettings({ tapAction: "toggle" }), "toggle");
+  assertEquals(
+    tapActionFromSettings({ tapAction: "none", pressAction: "reset" }),
+    "none",
+  );
+});
+
+Deno.test("long press and swipe actions clamp", () => {
+  assertEquals(normalizeLongPressAction(undefined), "page.cycle");
+  assertEquals(normalizeLongPressAction("none"), "none");
+  assertEquals(normalizeLongPressAction("nope"), "page.cycle");
+  assertEquals(normalizeSwipeAction("page.prev", "page.next"), "page.prev");
+  assertEquals(normalizeSwipeAction("nope", "page.next"), "page.next");
+  assertEquals(swipeDelta("page.prev"), -1);
+  assertEquals(swipeDelta("page.next"), 1);
+  assertEquals(swipeDelta("none"), 0);
+});
+
+Deno.test("swipe datagram parser", () => {
+  const ok = parseSwipeDatagram(
+    '{"v":1,"src":"opendeck-akp05","type":"swipe","device":"n4x","direction":"left"}',
+  );
+  assertEquals(ok, { direction: "left", device: "n4x" });
+  assertEquals(parseSwipeDatagram("not json"), null);
+  assertEquals(
+    parseSwipeDatagram('{"v":1,"type":"swipe","direction":"up"}'),
+    null,
+  );
 });
 
 Deno.test("classic feedback omits indicator and uses string fields", () => {
@@ -168,6 +206,14 @@ Deno.test("normalizeConfig keeps strip defaults on old files", () => {
   assertEquals(cfg.stripBarBackgroundColor, "");
   assertEquals(cfg.stripBackgroundColor, "");
   assertEquals(cfg.stripBackgroundImage, "");
+  assertEquals(cfg.stripSwipePort, 19844);
+  assertEquals(cfg.swipeLeftAction, "page.prev");
+  assertEquals(cfg.swipeRightAction, "page.next");
+  const off = normalizeConfig({
+    token: "a".repeat(32),
+    stripSwipePort: 0,
+  });
+  assertEquals(off.stripSwipePort, 0);
 });
 
 Deno.test("normalizeConfig clamps strip fields", () => {

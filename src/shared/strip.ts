@@ -6,8 +6,27 @@ export type StripLayoutId = typeof STRIP_LAYOUT_IDS[number];
 export const PRESS_ACTIONS = ["reset", "none"] as const;
 export type PressAction = typeof PRESS_ACTIONS[number];
 
+export const TAP_ACTIONS = ["reset", "toggle", "none"] as const;
+export type TapAction = typeof TAP_ACTIONS[number];
+
+export const LONG_PRESS_ACTIONS = [
+  "page.cycle",
+  "reset",
+  "toggle",
+  "none",
+] as const;
+export type LongPressAction = typeof LONG_PRESS_ACTIONS[number];
+
+export const SWIPE_ACTIONS = ["page.prev", "page.next", "none"] as const;
+export type SwipeAction = typeof SWIPE_ACTIONS[number];
+
 export const DEFAULT_STRIP_LAYOUT: StripLayoutId = "classic";
 export const DEFAULT_PRESS_ACTION: PressAction = "reset";
+export const DEFAULT_TAP_ACTION: TapAction = "reset";
+export const DEFAULT_LONG_PRESS_ACTION: LongPressAction = "page.cycle";
+export const DEFAULT_SWIPE_LEFT: SwipeAction = "page.prev";
+export const DEFAULT_SWIPE_RIGHT: SwipeAction = "page.next";
+export const DEFAULT_STRIP_SWIPE_PORT = 19844;
 
 const LAYOUT_PATHS: Record<StripLayoutId, string> = {
   classic: "layouts/classic.json",
@@ -38,6 +57,77 @@ export function normalizePressAction(
 ): PressAction {
   if (raw === "reset" || raw === "none") return raw;
   return fallback;
+}
+
+export function normalizeTapAction(
+  raw: unknown,
+  fallback: TapAction = DEFAULT_TAP_ACTION,
+): TapAction {
+  if (raw === "reset" || raw === "toggle" || raw === "none") return raw;
+  return fallback;
+}
+
+/** Prefer tapAction; fall back to legacy pressAction (reset|none). */
+export function tapActionFromSettings(
+  settings: Record<string, unknown> | undefined,
+): TapAction {
+  const s = settings ?? {};
+  if (
+    s.tapAction === "reset" || s.tapAction === "toggle" ||
+    s.tapAction === "none"
+  ) {
+    return s.tapAction;
+  }
+  if (s.pressAction === "none") return "none";
+  if (s.pressAction === "reset") return "reset";
+  return DEFAULT_TAP_ACTION;
+}
+
+export function normalizeLongPressAction(
+  raw: unknown,
+  fallback: LongPressAction = DEFAULT_LONG_PRESS_ACTION,
+): LongPressAction {
+  if (
+    raw === "page.cycle" || raw === "reset" || raw === "toggle" ||
+    raw === "none"
+  ) {
+    return raw;
+  }
+  return fallback;
+}
+
+export function normalizeSwipeAction(
+  raw: unknown,
+  fallback: SwipeAction,
+): SwipeAction {
+  if (raw === "page.prev" || raw === "page.next" || raw === "none") return raw;
+  return fallback;
+}
+
+export function swipeDelta(action: SwipeAction): number {
+  if (action === "page.prev") return -1;
+  if (action === "page.next") return 1;
+  return 0;
+}
+
+export function parseSwipeDatagram(
+  raw: string,
+): { direction: "left" | "right"; device?: string } | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const obj = value as Record<string, unknown>;
+  if (obj.v !== 1 || obj.type !== "swipe") return null;
+  if (obj.src !== undefined && obj.src !== "opendeck-akp05") return null;
+  if (obj.direction !== "left" && obj.direction !== "right") return null;
+  const device = typeof obj.device === "string" ? obj.device : undefined;
+  return { direction: obj.direction, device };
 }
 
 /** Accept #RGB, #RRGGBB, or #RRGGBBAA (alpha dropped). Empty / invalid → fallback. */

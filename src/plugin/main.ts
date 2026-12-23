@@ -1,5 +1,6 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import dgram from "node:dgram";
 import { type OdEvent, OpenDeckClient, parseArgv } from "./opendeck.ts";
 import { BridgeHub } from "./bridge.ts";
 import * as path from "node:path";
@@ -25,12 +26,17 @@ import {
   sliderById,
 } from "../shared/clamp.ts";
 import type { AppKind } from "../shared/protocol.ts";
+import { BIND_HOST, isLoopbackAddress } from "../shared/netutil.ts";
 import {
   encoderFeedbackPayload,
-  normalizePressAction,
+  normalizeLongPressAction,
   normalizeStripLayout,
+  normalizeSwipeAction,
+  parseSwipeDatagram,
   type StripAppearance,
   stripLayoutPath,
+  swipeDelta,
+  tapActionFromSettings,
 } from "../shared/strip.ts";
 
 type Instance = {
@@ -48,6 +54,7 @@ let bridge: BridgeHub;
 let config: LumenConfig;
 let configFilePath = "";
 let eventChain: Promise<void> = Promise.resolve();
+let swipeSock: dgram.Socket | null = null;
 
 function pushGlobalSettings(): void {
   od.setGlobalSettings({
@@ -61,6 +68,9 @@ function pushGlobalSettings(): void {
     stripBarBackgroundColor: config.stripBarBackgroundColor,
     stripBackgroundColor: config.stripBackgroundColor,
     stripBackgroundImage: config.stripBackgroundImage,
+    stripSwipePort: config.stripSwipePort,
+    swipeLeftAction: config.swipeLeftAction,
+    swipeRightAction: config.swipeRightAction,
     configPath: configFilePath,
   });
 }
@@ -123,10 +133,42 @@ export async function run(
     },
   });
   await bridge.start();
+  startSwipeListener();
 
   od.onEvent = (ev) => {
     eventChain = eventChain.then(() => handleEvent(ev)).catch(() => {});
   };
+}
+
+function stopSwipeListener(): void {
+  if (!swipeSock) return;
+  try {
+    swipeSock.close();
+  } catch {
+    // ignore
+  }
+  swipeSock = null;
+}
+
+function startSwipeListener(): void {
+  stopSwipeListener();
+  if (!config.stripSwipePort) return;
+  const sock = dgram.createSocket("udp4");
+  sock.on("message", (buf, rinfo) => {
+    if (!isLoopbackAddress(rinfo.address)) return;
+    const parsed = parseSwipeDatagram(buf.toString("utf8"));
+    if (!parsed) return;
+    eventChain = eventChain
+      .then(() => onSwipe(parsed.direction))
+      .catch(() => {});
+  });
+  sock.on("error", (err) => {
+    od.logMessage(`strip swipe UDP error: ${err.message}`);
+  });
+  sock.bind(config.stripSwipePort, BIND_HOST, () => {
+    od.logMessage(`strip swipe UDP on ${BIND_HOST}:${config.stripSwipePort}`);
+  });
+  swipeSock = sock;
 }
 
 async function handleEvent(ev: OdEvent): Promise<void> {
@@ -185,16 +227,31 @@ async function handleEvent(ev: OdEvent): Promise<void> {
         stripBackgroundImage: typeof s.stripBackgroundImage === "string"
           ? s.stripBackgroundImage
           : config.stripBackgroundImage,
+        stripSwipePort: typeof s.stripSwipePort === "number"
+          ? s.stripSwipePort
+          : config.stripSwipePort,
+        swipeLeftAction: normalizeSwipeAction(
+          s.swipeLeftAction,
+          config.swipeLeftAction,
+        ),
+        swipeRightAction: normalizeSwipeAction(
+          s.swipeRightAction,
+          config.swipeRightAction,
+        ),
       });
       const portsChanged = next.photoshopPort !== config.photoshopPort ||
         next.lightroomPort !== config.lightroomPort ||
         next.lightroomListenPort !== config.lightroomListenPort;
+      const swipePortChanged = next.stripSwipePort !== config.stripSwipePort;
       const stripChanged = next.stripLayout !== config.stripLayout ||
         next.stripTextColor !== config.stripTextColor ||
         next.stripBarFillColor !== config.stripBarFillColor ||
         next.stripBarBackgroundColor !== config.stripBarBackgroundColor ||
         next.stripBackgroundColor !== config.stripBackgroundColor ||
-        next.stripBackgroundImage !== config.stripBackgroundImage;
+        next.stripBackgroundImage !== config.stripBackgroundImage ||
+        next.swipeLeftAction !== config.swipeLeftAction ||
+        next.swipeRightAction !== config.swipeRightAction ||
+        swipePortChanged;
       if (!portsChanged && !stripChanged) break;
       config = next;
       saveConfig(config, path.dirname(configFilePath));
@@ -221,42 +278,142 @@ async function handleEvent(ev: OdEvent): Promise<void> {
           );
         }
       }
+      if (swipePortChanged) startSwipeListener();
       pushGlobalSettings();
       if (stripChanged) applyEncoderLayouts();
       break;
     }
     case "keyDown":
+      mergeInstanceSettings(context, payload);
       await fire(context, undefined);
       break;
     case "dialRotate":
+      mergeInstanceSettings(context, payload);
       await fire(context, Number(payload.ticks ?? 0));
       break;
     case "dialDown": {
+      // Stock akp05 reports a strip section tap as this encoder press.
+      mergeInstanceSettings(context, payload);
       const inst = instances.get(context);
       if (!inst) break;
-      if (normalizePressAction(inst.settings.pressAction) === "none") break;
-      const def = actionByUuid(inst.uuid);
-      if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
-        await fireReset(context);
-      } else if (def?.cmd === "lr.page.cycle") {
-        await fire(context, 1);
-      } else if (def?.dialId) {
-        await fireReset(context);
-      }
+      await applyEncoderGesture(inst, "tap");
       break;
     }
     case "touchTap": {
+      mergeInstanceSettings(context, payload);
       const inst = instances.get(context);
       if (!inst) break;
-      if (normalizePressAction(inst.settings.pressAction) === "none") break;
-      const def = actionByUuid(inst.uuid);
-      if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
-        await fireReset(context);
-      }
+      const hold = payload.hold === true;
+      await applyEncoderGesture(inst, hold ? "hold" : "tap");
       break;
     }
     default:
       break;
+  }
+}
+
+function mergeInstanceSettings(
+  context: string,
+  payload: Record<string, unknown>,
+): void {
+  const inst = instances.get(context);
+  if (!inst) return;
+  if (payload.settings && typeof payload.settings === "object") {
+    inst.settings = payload.settings as Record<string, unknown>;
+  }
+}
+
+async function applyEncoderGesture(
+  inst: Instance,
+  kind: "tap" | "hold",
+): Promise<void> {
+  const action = kind === "hold"
+    ? normalizeLongPressAction(inst.settings.longPressAction)
+    : tapActionFromSettings(inst.settings);
+  if (action === "none") return;
+  if (action === "page.cycle") {
+    await firePage(1, inst.context);
+    return;
+  }
+  if (action === "toggle") {
+    await fireToggle(inst.context);
+    return;
+  }
+  const def = actionByUuid(inst.uuid);
+  if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
+    await fireReset(inst.context);
+  } else if (def?.cmd === "lr.page.cycle") {
+    await fire(inst.context, 1);
+  } else if (def?.dialId) {
+    await fireReset(inst.context);
+  }
+}
+
+async function onSwipe(direction: "left" | "right"): Promise<void> {
+  const action = direction === "left"
+    ? config.swipeLeftAction
+    : config.swipeRightAction;
+  const delta = swipeDelta(action);
+  if (delta === 0) return;
+  await firePage(delta);
+}
+
+async function firePage(delta: number, context?: string): Promise<void> {
+  try {
+    const data = await bridge.sendCommand(
+      "lightroom-classic",
+      "lr.page.cycle",
+      {
+        delta,
+      },
+    );
+    applyState("lightroom-classic", data);
+    if (context) od.showOk(context);
+  } catch {
+    if (context) od.showAlert(context);
+  }
+}
+
+async function fireToggle(context: string): Promise<void> {
+  const inst = instances.get(context);
+  if (!inst) return;
+  const def = actionByUuid(inst.uuid);
+  if (!def) return;
+  try {
+    if (def.app === "lightroom-classic" && typeof def.slot === "number") {
+      const page = pageIndexWrap(Number(lrState.page ?? 0));
+      const id = paramForSlot(page, def.slot);
+      const spec = sliderById(id);
+      const values = (lrState.values as Record<string, number> | undefined) ??
+        {};
+      const raw = Number(values[id] ?? spec.reset);
+      const next = raw === spec.reset ? spec.max : spec.reset;
+      const data = await bridge.sendCommand(
+        "lightroom-classic",
+        "lr.slider.set",
+        {
+          slot: def.slot,
+          value: next,
+        },
+      );
+      applyState("lightroom-classic", data);
+    } else if (def.dialId) {
+      const spec = psDialById(def.dialId);
+      const raw = Number(psState[def.dialId] ?? spec.reset);
+      const next = raw === spec.reset ? spec.max : spec.reset;
+      const data = await bridge.sendCommand(
+        "photoshop",
+        `ps.${mapResetCmd(def.dialId)}`,
+        { value: next },
+      );
+      applyState("photoshop", data);
+    } else if (def.cmd === "lr.page.cycle") {
+      await firePage(1, context);
+      return;
+    }
+    od.showOk(context);
+  } catch {
+    od.showAlert(context);
   }
 }
 

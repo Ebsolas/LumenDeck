@@ -49,8 +49,16 @@
     </div>
     <div id="encoder-press" hidden>
       <label>Knob / strip tap</label>
-      <select id="pressAction">
+      <select id="tapAction">
         <option value="reset">Reset to default</option>
+        <option value="toggle">Toggle min/max</option>
+        <option value="none">Do nothing</option>
+      </select>
+      <label>Strip long press</label>
+      <select id="longPressAction">
+        <option value="page.cycle">Switch knob page</option>
+        <option value="reset">Reset to default</option>
+        <option value="toggle">Toggle min/max</option>
         <option value="none">Do nothing</option>
       </select>
     </div>
@@ -79,13 +87,31 @@
       <input id="stripBackgroundColor" placeholder="#000000" />
       <label>Section background image (plugin-relative path or data URL)</label>
       <input id="stripBackgroundImage" />
+      <label>Strip swipe left</label>
+      <select id="swipeLeftAction">
+        <option value="page.prev">Previous knob page</option>
+        <option value="page.next">Next knob page</option>
+        <option value="none">Do nothing</option>
+      </select>
+      <label>Strip swipe right</label>
+      <select id="swipeRightAction">
+        <option value="page.next">Next knob page</option>
+        <option value="page.prev">Previous knob page</option>
+        <option value="none">Do nothing</option>
+      </select>
+      <label>Swipe UDP port (0 = off)</label>
+      <input id="stripSwipePort" type="number" />
       <p class="hint">Config file: <code id="configPath"></code></p>
       <p class="hint">
         Port changes restart the bridge listeners immediately. Photoshop UXP
         still only allows port 19841 unless you also edit the UXP
         <code>manifest.json</code> network domains. Strip layout and colors
         apply to encoder cells immediately. Empty color fields keep the
-        current look. A strip tap is a knob press on akp05 v0.12.0.
+        current look. Patched akp05 0.12.0-lumen1 sends strip taps as
+        <code>touchTap</code> and swipes on UDP 127.0.0.1 (default 19844).
+        Stock akp05 reports a section tap as a knob press (<code>dialDown</code>);
+        that still uses the tap action. OpenDeck cannot switch profiles from
+        this plugin, so swipe defaults to Lightroom knob pages.
       </p>
     </div>
     <script>
@@ -111,7 +137,8 @@
         }
         if ((parsed.payload && parsed.payload.controller) === "Encoder") {
           document.getElementById("encoder-press").hidden = false;
-          document.getElementById("pressAction").value = settings.pressAction || "reset";
+          document.getElementById("tapAction").value = settings.tapAction || settings.pressAction || "reset";
+          document.getElementById("longPressAction").value = settings.longPressAction || "page.cycle";
         }
         function saveLocal() {
           ws.send(
@@ -122,7 +149,9 @@
                 actionSet: document.getElementById("actionSet").value,
                 actionName: document.getElementById("actionName").value,
                 presetName: document.getElementById("presetName").value,
-                pressAction: document.getElementById("pressAction").value || "reset",
+                tapAction: document.getElementById("tapAction").value || "reset",
+                pressAction: document.getElementById("tapAction").value === "none" ? "none" : "reset",
+                longPressAction: document.getElementById("longPressAction").value || "page.cycle",
               },
             }),
           );
@@ -142,15 +171,18 @@
                 stripBarBackgroundColor: document.getElementById("stripBarBackgroundColor").value,
                 stripBackgroundColor: document.getElementById("stripBackgroundColor").value,
                 stripBackgroundImage: document.getElementById("stripBackgroundImage").value,
+                swipeLeftAction: document.getElementById("swipeLeftAction").value,
+                swipeRightAction: document.getElementById("swipeRightAction").value,
+                stripSwipePort: Number(document.getElementById("stripSwipePort").value),
               },
             }),
           );
         }
-        ["actionSet", "actionName", "presetName", "pressAction"].forEach(function (k) {
+        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction"].forEach(function (k) {
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });
-        ["photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout"].forEach(function (k) {
+        ["photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
         });
         ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage"].forEach(function (k) {
@@ -170,6 +202,9 @@
             document.getElementById("stripBarBackgroundColor").value = s.stripBarBackgroundColor || "";
             document.getElementById("stripBackgroundColor").value = s.stripBackgroundColor || "";
             document.getElementById("stripBackgroundImage").value = s.stripBackgroundImage || "";
+            document.getElementById("swipeLeftAction").value = s.swipeLeftAction || "page.prev";
+            document.getElementById("swipeRightAction").value = s.swipeRightAction || "page.next";
+            document.getElementById("stripSwipePort").value = s.stripSwipePort === 0 ? 0 : (s.stripSwipePort || 19844);
             document.getElementById("configPath").textContent = s.configPath || "%APPDATA%\\LumenDeck\\config.json";
           }
         };

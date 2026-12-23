@@ -6,10 +6,15 @@ import process from "node:process";
 import defaults from "../../data/defaults.json" with { type: "json" };
 import {
   DEFAULT_STRIP_LAYOUT,
+  DEFAULT_STRIP_SWIPE_PORT,
+  DEFAULT_SWIPE_LEFT,
+  DEFAULT_SWIPE_RIGHT,
   normalizeBackgroundImage,
   normalizeHexColor,
   normalizeStripLayout,
+  normalizeSwipeAction,
   type StripLayoutId,
+  type SwipeAction,
 } from "./strip.ts";
 
 export type LumenConfig = {
@@ -23,6 +28,9 @@ export type LumenConfig = {
   stripBarBackgroundColor: string;
   stripBackgroundColor: string;
   stripBackgroundImage: string;
+  stripSwipePort: number;
+  swipeLeftAction: SwipeAction;
+  swipeRightAction: SwipeAction;
 };
 
 export function defaultConfigDir(): string {
@@ -64,6 +72,9 @@ export function emptyConfig(): LumenConfig {
     stripBarBackgroundColor: "",
     stripBackgroundColor: "",
     stripBackgroundImage: "",
+    stripSwipePort: DEFAULT_STRIP_SWIPE_PORT,
+    swipeLeftAction: DEFAULT_SWIPE_LEFT,
+    swipeRightAction: DEFAULT_SWIPE_RIGHT,
   };
 }
 
@@ -111,6 +122,25 @@ export function normalizeConfig(raw: Partial<LumenConfig>): LumenConfig {
     stripBackgroundImage: normalizeBackgroundImage(
       raw.stripBackgroundImage,
       "",
+    ),
+    stripSwipePort: (() => {
+      const n = typeof raw.stripSwipePort === "number"
+        ? raw.stripSwipePort
+        : typeof raw.stripSwipePort === "string"
+        ? Number(raw.stripSwipePort)
+        : base.stripSwipePort;
+      if (!Number.isInteger(n) || n < 0 || n > 65535) {
+        return base.stripSwipePort;
+      }
+      return n;
+    })(),
+    swipeLeftAction: normalizeSwipeAction(
+      raw.swipeLeftAction,
+      base.swipeLeftAction,
+    ),
+    swipeRightAction: normalizeSwipeAction(
+      raw.swipeRightAction,
+      base.swipeRightAction,
     ),
   };
 }

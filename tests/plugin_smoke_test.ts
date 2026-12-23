@@ -65,6 +65,7 @@ async function pluginKeyRoundTrip(opts: SmokeOpts): Promise<void> {
   cfg.photoshopPort = psPort;
   cfg.lightroomPort = await freePort();
   cfg.lightroomListenPort = await freePort();
+  cfg.stripSwipePort = 0;
   saveConfig(cfg, cfgDir);
 
   const root = path.join(import.meta.dirname ?? ".", "..");
