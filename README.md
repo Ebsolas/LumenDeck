@@ -46,6 +46,42 @@ Requires OpenDeck 2.5.0 or newer
 Create `~/.config/opendeck-akp05/config.toml`.
 (Windows: `%APPDATA%\opendeck-akp05\config.toml`, macOS: `~/Library/Application Support/opendeck-akp05/config.toml`)
 
+This tree is the **0.12.0-lumen1** fork used with LumenDeck. Existing
+`%APPDATA%\opendeck-akp05\config.toml` keys (`bgpic`, `vibration`, `[leds]`)
+are unchanged. New optional keys:
+
+```toml
+# false (default): strip section taps 0x40–0x43 are OpenDeck touchscreenPress
+# (action plugins receive touchTap). true: v0.12.0 mapping onto the knob below.
+# strip_as_knob_press = true
+
+# UDP JSON swipes to 127.0.0.1 (OpenDeck 2.14.3 has no swipe event). 0 disables.
+# strip_swipe_port = 19844
+
+# Full-width JPEG/PNG/BMP composited under the four encoder tiles, then sent as
+# BGPIC. JPEG tiles are opaque, so a second firmware layer would not show
+# through; this is a software underlay. Path is relative to the config dir if
+# not absolute.
+# strip_background = "strip-bg.jpg"
+```
+
+Swipe datagram (UTF-8 JSON, one UDP packet):
+
+```json
+{"v":1,"src":"opendeck-akp05","type":"swipe","device":"<device-id>","direction":"left"}
+```
+
+`direction` is `left` (`0x38`) or `right` (`0x39`). LumenDeck listens on
+`127.0.0.1:19844` by default.
+
+Long press: `touchscreenPress.hold=true` is sent only when the HID report
+includes a section release (`state == 0` on `0x40`–`0x43`, or a coordinate
+release). Press-only firmware gets `hold=false`. Holds are not invented by
+timer.
+
+This zip is **Windows-only** (`CodePathWin`). Restore stock v0.12.0 from the
+ISO `opendeck-akp05.plugin.zip` if you need Linux/mac binaries.
+
 ```toml
 # Uncomment to test the experimental full-width touch bar on your deck.
 # Please report your USB VID:PID, exact firmware version, and result.

@@ -4,7 +4,10 @@ use std::path::PathBuf;
 
 use crate::led_config::LedConfig;
 
-#[derive(Debug, Clone, Default, Deserialize)]
+/// Default UDP port on 127.0.0.1 for swipe datagrams. `0` disables.
+pub const DEFAULT_STRIP_SWIPE_PORT: u16 = 19844;
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// `None` — no vibration command sent; `Some(true|false)` — enable/disable
@@ -13,6 +16,27 @@ pub struct Config {
     /// Override automatic BGPIC selection for connected devices.
     pub bgpic: Option<bool>,
     pub leds: LedConfig,
+    /// When true, strip section taps `0x40`–`0x43` are reported as knob presses
+    /// (v0.12.0 behaviour). Default false: send OpenDeck `touchscreenPress`.
+    pub strip_as_knob_press: bool,
+    /// UDP port on 127.0.0.1 for swipe JSON. `0` disables the side channel.
+    pub strip_swipe_port: u16,
+    /// Optional full-width strip underlay (jpeg/png/bmp), composited under the
+    /// four encoder tiles before BGPIC. Relative paths are from the config dir.
+    pub strip_background: Option<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            vibration: None,
+            bgpic: None,
+            leds: LedConfig::default(),
+            strip_as_knob_press: false,
+            strip_swipe_port: DEFAULT_STRIP_SWIPE_PORT,
+            strip_background: None,
+        }
+    }
 }
 
 /// Loads `config.toml`, then applies `leds.toml` on top of it (if present) as
@@ -30,6 +54,18 @@ pub fn load() -> Config {
     config
 }
 
+pub fn strip_background_path(cfg: &Config) -> Option<PathBuf> {
+    let raw = cfg.strip_background.as_deref()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        return Some(path);
+    }
+    Some(config_dir()?.join(path))
+}
+
 fn read_toml<T: for<'de> Deserialize<'de>>(path: PathBuf) -> Option<T> {
     let contents = fs::read_to_string(&path).ok()?;
     match toml::from_str::<T>(&contents) {
@@ -41,6 +77,50 @@ fn read_toml<T: for<'de> Deserialize<'de>>(path: PathBuf) -> Option<T> {
     }
 }
 
+fn config_dir() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("opendeck-akp05"))
+}
+
 fn config_path(name: &str) -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("opendeck-akp05").join(name))
+    Some(config_dir()?.join(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_config_keeps_working_defaults() {
+        let cfg: Config = toml::from_str(
+            r#"
+bgpic = true
+vibration = false
+
+[leds]
+brightness = 60
+"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.bgpic, Some(true));
+        assert_eq!(cfg.vibration, Some(false));
+        assert!(!cfg.strip_as_knob_press);
+        assert_eq!(cfg.strip_swipe_port, DEFAULT_STRIP_SWIPE_PORT);
+        assert_eq!(cfg.strip_background, None);
+        assert_eq!(cfg.leds.brightness, 60);
+    }
+
+    #[test]
+    fn new_keys_parse() {
+        let cfg: Config = toml::from_str(
+            r#"
+strip_as_knob_press = true
+strip_swipe_port = 0
+strip_background = "underlay.jpg"
+"#,
+        )
+        .unwrap();
+        assert!(cfg.strip_as_knob_press);
+        assert_eq!(cfg.strip_swipe_port, 0);
+        assert_eq!(cfg.strip_background.as_deref(), Some("underlay.jpg"));
+    }
 }

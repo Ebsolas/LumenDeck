@@ -1,6 +1,7 @@
 use std::{
+    path::Path,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use data_url::DataUrl;
@@ -13,11 +14,12 @@ use mirajazz::{
     types::{ImageFormat, ImageMirroring, ImageMode, ImageRotation},
 };
 use openaction::{device_plugin, global_events::SetImageEvent};
+use tokio::net::UdpSocket;
 use tokio::time::{interval, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    DEVICES, config, led_config,
+    DEVICES, config, inputs, led_config,
     managed_device::ManagedDevice,
     mappings::{
         COL_COUNT, CandidateDevice, DEVICE_TYPE, ENCODER_COUNT, FullStrip, KEY_COUNT, Kind,
@@ -53,14 +55,15 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
             );
         }
 
-        let strip = full_strip.map(StripCanvas::new);
+        let underlay = load_strip_background(config::strip_background_path(&cfg).as_deref());
+        let strip = full_strip.map(|mode| StripCanvas::new(mode, underlay));
         device.set_brightness(50).await?;
         clear_display(&device, strip.as_ref()).await?;
 
         log::info!("Applying config: {:?}", cfg);
-        if let Some(led_config::LedMode::Static { colors }) = cfg.leds.mode {
+        if let Some(led_config::LedMode::Static { ref colors }) = cfg.leds.mode {
             device.set_led_brightness(cfg.leds.brightness).await?;
-            device.set_led_colors(&colors).await?;
+            device.set_led_colors(colors).await?;
         }
 
         if let Some(enabled) = cfg.vibration {
@@ -75,14 +78,14 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
             }
         }
 
-        Ok((device, strip))
+        Ok((device, strip, cfg))
     };
     let device: Result<_, MirajazzError> = tokio::select! {
         biased;
         _ = token.cancelled() => return,
         result = initialize => result,
     };
-    let (device, strip) = match device {
+    let (device, strip, cfg) = match device {
         Ok(device) => device,
         Err(err) => {
             log::error!("Device {} initialization failed: {err}", candidate.id);
@@ -105,7 +108,7 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
                 return;
             }
             tokio::select! {
-                _ = device_events_task(&candidate, &device) => {},
+                _ = device_events_task(&candidate, &device, &cfg) => {},
                 _ = keepalive_task(&candidate, &device) => {},
             }
         } => {},
@@ -150,6 +153,7 @@ pub async fn connect(candidate: &CandidateDevice) -> Result<Device, MirajazzErro
 async fn device_events_task(
     candidate: &CandidateDevice,
     device: &ManagedDevice,
+    cfg: &config::Config,
 ) -> Result<(), MirajazzError> {
     log::info!("Connecting to {} for incoming events", candidate.id);
 
@@ -159,11 +163,13 @@ async fn device_events_task(
 
     log::info!("Reader is ready for {}", candidate.id);
 
+    let mut tracker = inputs::StripTracker::default();
+
     loop {
         log::debug!("Reading updates...");
 
-        let updates = match reader.read(None).await {
-            Ok(updates) => updates,
+        let (updates, strip) = match inputs::read_updates(&reader, cfg.strip_as_knob_press).await {
+            Ok(result) => result,
             Err(e) => {
                 if !device.handle_error(&candidate.id, e) {
                     break;
@@ -196,9 +202,57 @@ async fn device_events_task(
                 }
             }
         }
+
+        if let Some(event) = strip {
+            for out in tracker.on_event(event, Instant::now()) {
+                match out {
+                    inputs::TrackerOut::Tap(tap) => {
+                        log::debug!(
+                            "Strip tap section {} hold={} at {},{}",
+                            tap.index,
+                            tap.hold,
+                            tap.x,
+                            tap.y
+                        );
+                        device_plugin::touchscreen_press(
+                            candidate.id.clone(),
+                            tap.index,
+                            tap.x,
+                            tap.y,
+                            tap.hold,
+                        )
+                        .await
+                        .unwrap();
+                    }
+                    inputs::TrackerOut::SwipeLeft => {
+                        send_swipe(&candidate.id, "left", cfg.strip_swipe_port).await;
+                    }
+                    inputs::TrackerOut::SwipeRight => {
+                        send_swipe(&candidate.id, "right", cfg.strip_swipe_port).await;
+                    }
+                }
+            }
+        }
     }
 
     Ok(())
+}
+
+async fn send_swipe(device: &str, direction: &str, port: u16) {
+    if port == 0 {
+        return;
+    }
+    let Ok(sock) = UdpSocket::bind("127.0.0.1:0").await else {
+        log::warn!("strip swipe UDP bind failed");
+        return;
+    };
+    let payload = inputs::swipe_datagram(device, direction);
+    if let Err(err) = sock
+        .send_to(payload.as_bytes(), ("127.0.0.1", port))
+        .await
+    {
+        log::debug!("strip swipe UDP send failed: {err}");
+    }
 }
 
 /// Sends periodic keepalives to the device to maintain connection
@@ -325,14 +379,29 @@ pub async fn handle_set_image(
 pub struct StripCanvas {
     mode: FullStrip,
     pixels: Mutex<RgbImage>,
+    background: Option<RgbImage>,
 }
 
 impl StripCanvas {
-    fn new(mode: FullStrip) -> Self {
+    fn new(mode: FullStrip, background: Option<RgbImage>) -> Self {
         let (width, height) = FULL_STRIP_FORMAT.size;
+        let mut pixels = RgbImage::new(width as u32, height as u32);
+        if let Some(bg) = &background {
+            image::imageops::replace(&mut pixels, bg, 0, 0);
+        }
         Self {
             mode,
-            pixels: Mutex::new(RgbImage::new(width as u32, height as u32)),
+            pixels: Mutex::new(pixels),
+            background,
+        }
+    }
+
+    fn empty_tile(&self, width: usize, height: usize, dial: usize) -> RgbImage {
+        if let Some(bg) = &self.background {
+            let x = (dial * width) as u32;
+            image::imageops::crop_imm(bg, x, 0, width as u32, height as u32).to_image()
+        } else {
+            RgbImage::new(width as u32, height as u32)
         }
     }
 
@@ -347,7 +416,7 @@ impl StripCanvas {
         let width = strip_width / ENCODER_COUNT;
         let tile = match image {
             Some(image) => fit_into(image, (width, height)).into_rgb8(),
-            None => RgbImage::new(width as u32, height as u32),
+            None => self.empty_tile(width, height, dial),
         };
         let mut pixels = self.pixels.lock().unwrap();
         image::imageops::replace(&mut *pixels, &tile, (dial * width) as i64, 0);
@@ -373,10 +442,27 @@ impl StripCanvas {
     }
 }
 
+fn load_strip_background(path: Option<&Path>) -> Option<RgbImage> {
+    let path = path?;
+    match image::open(path) {
+        Ok(image) => {
+            log::info!("Loaded strip background from {}", path.display());
+            Some(fit_into(image, FULL_STRIP_FORMAT.size).into_rgb8())
+        }
+        Err(err) => {
+            log::warn!("Failed to load strip background {}: {err}", path.display());
+            None
+        }
+    }
+}
+
 async fn clear_display(device: &Device, strip: Option<&StripCanvas>) -> Result<(), MirajazzError> {
     let background = strip.and_then(|strip| {
         let mut pixels = strip.pixels.lock().unwrap();
         pixels.fill(0);
+        if let Some(bg) = &strip.background {
+            image::imageops::replace(&mut *pixels, bg, 0, 0);
+        }
         (strip.mode == FullStrip::Bgpic).then(|| DynamicImage::ImageRgb8(pixels.clone()))
     });
     device.clear_all_button_images().await?;
@@ -454,7 +540,7 @@ mod tests {
                 background
             }
         });
-        let strip = StripCanvas::new(FullStrip::ImageSlot(3));
+        let strip = StripCanvas::new(FullStrip::ImageSlot(3), None);
         let frame = strip
             .update(1, Some(DynamicImage::ImageRgb8(image.clone())))
             .unwrap()
@@ -465,5 +551,20 @@ mod tests {
         for (x, y) in [(200, 13), (399, 114), (199, 64), (400, 64)] {
             assert_eq!(frame.get_pixel(x, y), &Rgb([0, 0, 0]));
         }
+    }
+
+    #[test]
+    fn strip_background_shows_under_empty_tiles() {
+        let underlay = RgbImage::from_fn(800, 128, |x, _| {
+            if x < 200 {
+                Rgb([10, 20, 30])
+            } else {
+                Rgb([40, 50, 60])
+            }
+        });
+        let strip = StripCanvas::new(FullStrip::Bgpic, Some(underlay));
+        let frame = strip.update(0, None).unwrap().into_rgb8();
+        assert_eq!(frame.get_pixel(10, 10), &Rgb([10, 20, 30]));
+        assert_eq!(frame.get_pixel(210, 10), &Rgb([40, 50, 60]));
     }
 }
