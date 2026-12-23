@@ -15,6 +15,7 @@ Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 - Lua modules under luajit with a stubbed `Lr*` API
 - Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (command reaches the mock, no `showOk`, no `showAlert`) against a fake OpenDeck WebSocket
 - Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle or per-encoder Photoshop undo
+- Strip function picker: menu state machine (open / wrap-scroll / pick / timeout cancel / persist), plugin round-trip against a fake OpenDeck socket, glyph+value layout (no title)
 - Dial coalescing: ticks that arrive while a command is in flight become one follow-up call with the summed ticks
 - Simulator: talks to `BridgeHub` over the real protocol, CSRF/origin blocks, token never appears in the UI JSON
 - Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
@@ -91,7 +92,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
      `powershell.exe -NoProfile -ExecutionPolicy Bypass -File app-switching\setup-app-switching.ps1 -Force`
 
-     `-Force` overwrites the four LumenDeck `*.json` profile files (it first copies each existing file into `lumendeck-app-switching-backup-<timestamp>\` under the OpenDeck dir). It does not merge per-key edits: anything you changed on those profiles is replaced. `Default.json` and other profiles are left alone. Then **restart OpenDeck** (or the VM) so it reloads the JSON.
+     `-Force` overwrites the four LumenDeck `*.json` profile files (it first copies each existing file into `lumendeck-app-switching-backup-<timestamp>\` under the OpenDeck dir). It does not merge per-key edits: anything you changed on those profiles is replaced. `Default.json` and other profiles are left alone. Then **restart OpenDeck** (or the VM) so it reloads the JSON. Needed after the strip-picker update so encoder `functionList` and `tapAction=picker` ship. The VM must be restarted to see a rebuilt ISO because QEMU still holds the old deleted ISO.
    - Restart OpenDeck or the VM. OpenDeck reads `applications.json` at startup.
    - Photoshop's Windows app name is the exe **FileDescription**, which includes the year (`Adobe Photoshop 2027` on the current install). The script detects `C:\Program Files\Adobe\Adobe Photoshop*\Photoshop.exe` and also adds the stems `Photoshop` and `Lightroom`. A future Photoshop version may need that key updated; rerun the script after upgrading.
    - Manual copy still works: `profiles/n4pro-photoshop-main.json` etc. into the `n4-*` folder, or drag actions from `profiles/layouts.txt`.
@@ -106,7 +107,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 - Photoshop **Run Action**: set action set + action name in the PI.
 - Lightroom **Apply Preset**: set the preset name in the PI.
 - Lightroom knob pages: the **Knob Page** key cycles Tone / Range / Color / Presence. Push a develop knob to reset that slider.
-- N4 Pro touch strip: layout and colors are global (`stripLayout`, `stripTextColor`, `stripBarFillColor`, `stripBarBackgroundColor`, `stripBackgroundColor`, `stripBackgroundImage`). Per-knob **Knob / strip tap** is `tapAction` (`reset` default, `toggle`, `none`; legacy `pressAction` still read). **Strip long press** is `longPressAction` (`page.cycle` default). Swipes: per-encoder `swipeLeftAction` / `swipeRightAction` when set on the profile, else global `swipeLeftAction` / `swipeRightAction`. Values: `page.prev`, `page.next`, `none`, `ps.undo`, `ps.redo`, `lr.photo.prev`, `lr.photo.next`. UDP port `stripSwipePort` (default 19844, `0` off). A tap or swipe flashes the section for about a second (Reset / Toggle / Undo / Redo / Prev / Next / page name).
+- N4 Pro touch strip: default layout is **picker** (glyph + live value, no function-name title). Global `stripLayout` may still be `classic` / `bar` / `icon`. Per-knob **strip tap** is `tapAction` (`picker` default: open a per-knob function menu; also `reset`, `toggle`, `none`; legacy `pressAction` still read). **Knob press** (`dialDown`) always resets the active function, or picks when that menu is open. **Strip long press** is `longPressAction` (`page.cycle` default) when no menu is open; a hold cancels an open menu. Per-knob `functionList` (comma-separated ids) and `menuTimeout` (seconds, default 5). Swipes: if a menu is open they scroll it; otherwise per-encoder then global `swipeLeftAction` / `swipeRightAction`. UDP port `stripSwipePort` (default 19844, `0` off). Selections persist in `%APPDATA%\LumenDeck\strip-state.json`.
 
 ## N4 Pro touch strip
 
@@ -116,29 +117,42 @@ The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft To
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `stripLayout` | `classic` | `classic` (title + value, no glyph), `bar` (title + value + percentage bar), `icon` (glyph only). |
+| `stripLayout` | `picker` | `picker` (glyph + live value, no title), `classic` (title + value, no glyph), `bar` (title + value + percentage bar), `icon` (glyph only). |
 | `stripTextColor` | empty | Hex `#rgb` / `#rrggbb` for title and value. Empty keeps the renderer default. |
 | `stripBarFillColor` | empty | Bar fill when layout is `bar`. |
 | `stripBarBackgroundColor` | empty | Bar track when layout is `bar`. |
 | `stripBackgroundColor` | empty | Optional per-section solid fill (1×1 PNG data URL). |
 | `stripBackgroundImage` | empty | Optional per-section pixmap (plugin-relative path or data URL). |
-| `tapAction` (per knob) | `reset` | Strip tap (`touchTap` from patched akp05) or stock `dialDown`. `reset`, `toggle` (min/max), `none`. Legacy `pressAction` is still read if `tapAction` is absent. |
-| `longPressAction` (per knob) | `page.cycle` | `touchTap.hold=true` only. `page.cycle`, `reset`, `toggle`, `none`. Never invented by a timer. |
-| `swipeLeftAction` / `swipeRightAction` (per knob, then global) | shipped per profile; global fallback `page.prev` / `page.next` | UDP swipe from patched akp05. Per-encoder override if set; else global. `page.prev` / `page.next` / `ps.undo` / `ps.redo` / `lr.photo.prev` / `lr.photo.next` / `none`. |
+| `tapAction` (per knob) | `picker` | Strip tap (`touchTap` from patched akp05). `picker` opens that segment’s function menu (tap again to pick). `reset`, `toggle` (min/max), `none`. Legacy `pressAction` is still read if `tapAction` is absent. Stock akp05 has no `touchTap`; a stock section tap is `dialDown` and always resets. |
+| `functionList` (per knob) | shipped per action | Comma-separated function ids. Photoshop: `size`, `hardness`, `opacity`, `flow`, `zoom`, `rotate`, `history`. Lightroom: `exposure`, `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `temperature` (`temp`), `tint`, `vibrance`, `saturation`, `texture`, `clarity`, `dehaze`. Unknown ids are ignored. |
+| `menuTimeout` (per knob) | `5` | Seconds until an open picker menu cancels without changing the selection (1–30). Opening or scrolling resets the timer. |
+| `longPressAction` (per knob) | `page.cycle` | `touchTap.hold=true` when no menu is open. A hold cancels an open menu. `page.cycle`, `reset`, `toggle`, `none`. Never invented by a timer. |
+| Knob press (`dialDown`) | always reset | Physical knob click. Always reset-to-default of the **active** function. When that knob’s menu is open, press = pick. |
+| `swipeLeftAction` / `swipeRightAction` (per knob, then global) | shipped per profile; global fallback `page.prev` / `page.next` | UDP swipe from patched akp05. **If a picker menu is open, swipe scrolls that menu** (UDP has no segment index; only one menu at a time). Otherwise per-encoder override if set; else global. `page.prev` / `page.next` / `ps.undo` / `ps.redo` / `lr.photo.prev` / `lr.photo.next` / `none`. |
 | `stripSwipePort` | `19844` | UDP bind on 127.0.0.1. `0` disables. |
 
 **Shipped strip controls (after refreshing profiles):**
 
-| Profile | Swipe left / right | Tap a section | Long press |
-| --- | --- | --- | --- |
-| LumenDeck Photoshop | Undo / Redo | Reset that knob | Toggle min/max |
-| LumenDeck Photoshop Layers | Undo / Redo | Reset that knob | Toggle min/max |
-| LumenDeck Lightroom | Previous / next photo | Reset that slider | Knob page cycle |
-| LumenDeck Lightroom Library | Previous / next photo | Reset that slider | Knob page cycle |
+| Profile | Swipe left / right (menu closed) | Tap a section | Knob press | Long press |
+| --- | --- | --- | --- | --- |
+| LumenDeck Photoshop | Undo / Redo | Open / pick that knob’s function menu | Reset active function (pick if menu open) | Toggle min/max |
+| LumenDeck Photoshop Layers | Undo / Redo | Open / pick | Reset / pick | Toggle min/max |
+| LumenDeck Lightroom | Previous / next photo | Open / pick | Reset / pick | Knob page cycle |
+| LumenDeck Lightroom Library | Previous / next photo | Open / pick | Reset / pick | Knob page cycle |
 
-The strip section then shows that word (or the new page name) for about a second, then the live knob value. The flash follows the layout rule: classic and bar stay text-only (knob name + Reset / Toggle / Undo / …); icon stays glyph-only. Glyph PNGs never bake a second copy of the label.
+Default function lists (editable in the PI):
 
-Empty color fields keep today’s look. `classic` is title + live value, stacked on the 200×100 cell. `icon` is the encoder state image only.
+- Photoshop main: knob 1 `size,hardness,opacity,flow`; knob 2 `hardness,flow,opacity,size`; knob 3 `opacity,flow,size,hardness`; knob 4 `zoom,rotate,history`.
+- Photoshop Layers: knob 1 `flow,opacity,size,hardness`; knob 2 `history,zoom,rotate`; knob 3 `rotate,zoom,history`; knob 4 `size,hardness,opacity,flow`.
+- Lightroom (both pages): slot 1 exposure/contrast/highlights/shadows; slot 2 whites/blacks/texture/clarity; slot 3 temperature/tint/vibrance/saturation; slot 4 dehaze/texture/clarity/saturation.
+
+In the menu, turning the knob or swiping **wraps** the list. Glyphs only (center larger); position is dots, not names. After a pick, that segment shows the active function’s glyph and value, and the knob drives it. A timeout cancels without changing the selection. Picks are stored in `%APPDATA%\LumenDeck\strip-state.json` keyed by `app:actionId:column`.
+
+The 1 s swipe flash still applies when no menu is open (Undo / Redo / Prev / Next / page name). Picker layout keeps the live number and may swap the glyph; classic and bar flash as text; icon stays glyph-only. Glyph PNGs never bake a second copy of the label.
+
+Empty color fields keep today’s look. `picker` is glyph + live value on the 200×100 cell. `classic` is title + live value. `icon` is the encoder state image only.
+
+**Install / refresh:** after this plugin update, rerun `app-switching/setup-app-switching.ps1 -Force` and restart OpenDeck so the shipped encoder `functionList` / `tapAction=picker` settings land. The VM must be restarted to see a rebuilt ISO (QEMU still holds the old deleted ISO).
 
 **Parity (short):**
 
@@ -150,7 +164,7 @@ Empty color fields keep today’s look. `classic` is title + live value, stacked
 | Background color / image per section | partial (layout pixmap) |
 | Full-width / GIF background | no (akp05 tiles four images into BGPIC; no GIF) |
 | Module width, transparency, borders | no |
-| Tap section | yes with patched akp05 (`touchTap`); stock akp05 still maps to knob press (`dialDown` uses `tapAction`) |
+| Tap section | yes with patched akp05 (`touchTap` opens the per-knob function picker); stock akp05 still maps to knob press (`dialDown` always resets) |
 | Long press | yes with patched akp05 when HID sends a release (`hold=true`); stock akp05 has no path |
 | Swipe left/right | yes with patched akp05 via localhost UDP 19844 (OpenDeck 2.14.3 has no swipe event); stock drops `0x38`/`0x39` |
 | Strip as buttons / Touchbar Mode / weather | no (strip is encoder LCD, not an action host) |
@@ -173,7 +187,7 @@ Key, dial, and strip images are white glyphs on a dark tile (Photoshop accent `#
 | Knob Page | (live page name) | Tone / Range / Color / Presence |
 | Tool keys | `•` while that tool is active | Selection, not a label |
 
-Dial/strip icons are glyphs only; the classic layout already draws the parameter name and live value as text.
+Dial/strip icons are glyphs only. The picker layout draws the glyph plus the live value; classic draws the parameter name and live value as text. The function menu is glyphs and dots only.
 
 ## Replace or restore the N4 Pro device plugin
 

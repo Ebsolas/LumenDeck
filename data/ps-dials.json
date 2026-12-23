@@ -52,5 +52,14 @@
     "step": 1,
     "reset": 0,
     "decimals": 0
+  },
+  "viewRotate": {
+    "id": "viewRotate",
+    "label": "Rotate",
+    "min": -180,
+    "max": 180,
+    "step": 15,
+    "reset": 0,
+    "decimals": 0
   }
 }

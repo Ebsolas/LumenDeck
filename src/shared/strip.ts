@@ -1,12 +1,12 @@
 import { encodePng } from "./png.ts";
 
-export const STRIP_LAYOUT_IDS = ["classic", "bar", "icon"] as const;
+export const STRIP_LAYOUT_IDS = ["picker", "classic", "bar", "icon"] as const;
 export type StripLayoutId = typeof STRIP_LAYOUT_IDS[number];
 
 export const PRESS_ACTIONS = ["reset", "none"] as const;
 export type PressAction = typeof PRESS_ACTIONS[number];
 
-export const TAP_ACTIONS = ["reset", "toggle", "none"] as const;
+export const TAP_ACTIONS = ["picker", "reset", "toggle", "none"] as const;
 export type TapAction = typeof TAP_ACTIONS[number];
 
 export const LONG_PRESS_ACTIONS = [
@@ -35,17 +35,17 @@ export type EncoderStripSettings = {
   swipeRightAction: SwipeAction;
 };
 
-/** Photoshop pages: swipe = undo/redo, tap = reset knob, long-press = toggle. */
+/** Photoshop pages: swipe = undo/redo, tap = function picker, long-press = toggle. */
 export const PS_ENCODER_STRIP: EncoderStripSettings = {
-  tapAction: "reset",
+  tapAction: "picker",
   longPressAction: "toggle",
   swipeLeftAction: "ps.undo",
   swipeRightAction: "ps.redo",
 };
 
-/** Lightroom pages: swipe = prev/next photo, tap = reset slider, long-press = knob page. */
+/** Lightroom pages: swipe = prev/next photo, tap = function picker, long-press = knob page. */
 export const LR_ENCODER_STRIP: EncoderStripSettings = {
-  tapAction: "reset",
+  tapAction: "picker",
   longPressAction: "page.cycle",
   swipeLeftAction: "lr.photo.prev",
   swipeRightAction: "lr.photo.next",
@@ -70,15 +70,16 @@ export function swipeActionLabel(action: SwipeAction): string {
   }
 }
 
-export const DEFAULT_STRIP_LAYOUT: StripLayoutId = "classic";
+export const DEFAULT_STRIP_LAYOUT: StripLayoutId = "picker";
 export const DEFAULT_PRESS_ACTION: PressAction = "reset";
-export const DEFAULT_TAP_ACTION: TapAction = "reset";
+export const DEFAULT_TAP_ACTION: TapAction = "picker";
 export const DEFAULT_LONG_PRESS_ACTION: LongPressAction = "page.cycle";
 export const DEFAULT_SWIPE_LEFT: SwipeAction = "page.prev";
 export const DEFAULT_SWIPE_RIGHT: SwipeAction = "page.next";
 export const DEFAULT_STRIP_SWIPE_PORT = 19844;
 
 const LAYOUT_PATHS: Record<StripLayoutId, string> = {
+  picker: "layouts/picker.json",
   classic: "layouts/classic.json",
   bar: "layouts/bar.json",
   icon: "layouts/icon.json",
@@ -113,7 +114,11 @@ export function normalizeTapAction(
   raw: unknown,
   fallback: TapAction = DEFAULT_TAP_ACTION,
 ): TapAction {
-  if (raw === "reset" || raw === "toggle" || raw === "none") return raw;
+  if (
+    raw === "picker" || raw === "reset" || raw === "toggle" || raw === "none"
+  ) {
+    return raw;
+  }
   return fallback;
 }
 
@@ -123,8 +128,8 @@ export function tapActionFromSettings(
 ): TapAction {
   const s = settings ?? {};
   if (
-    s.tapAction === "reset" || s.tapAction === "toggle" ||
-    s.tapAction === "none"
+    s.tapAction === "picker" || s.tapAction === "reset" ||
+    s.tapAction === "toggle" || s.tapAction === "none"
   ) {
     return s.tapAction;
   }
@@ -249,11 +254,18 @@ export function encoderFeedbackPayload(
   title: string,
   value: string,
   percent: number | undefined,
+  icon?: string,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   // icon layout is glyph-only: omit title/value so a 1 s flash cannot stack text
   // on the pixmap. classic/bar are text-only (no icon item in the layout JSON).
-  if (appearance.layout !== "icon") {
+  // picker is glyph + live value, never a function-name title.
+  if (appearance.layout === "picker") {
+    payload.value = appearance.textColor
+      ? { value: value, color: appearance.textColor }
+      : value;
+    if (icon) payload.icon = icon;
+  } else if (appearance.layout !== "icon") {
     payload.title = appearance.textColor
       ? { value: title, color: appearance.textColor }
       : title;

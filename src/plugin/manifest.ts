@@ -10,8 +10,8 @@ export function buildManifest(
         layout: "$A1",
         TriggerDescription: {
           Rotate: "Adjust",
-          Push: "Reset / cycle",
-          Touch: "Reset",
+          Push: "Reset / pick",
+          Touch: "Function menu",
         },
       }
       : undefined;

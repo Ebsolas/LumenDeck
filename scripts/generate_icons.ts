@@ -11,6 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SVG_DIR = path.join(ROOT, "assets", "icons-src");
 const CONTACT_DIR = "<local-path>/polish-1";
 const STRIP_MOCK_DIR = "<local-path>/polish-1b";
+const PICKER_MOCK_DIR = "<local-path>/polish-2";
 
 const PS_STRIP_SECTIONS: Array<{ file: string; title: string; value: string }> =
   [
@@ -96,6 +97,9 @@ export function writePluginAssets(pluginRoot: string): string[] {
   }
   if (fs.existsSync(STRIP_MOCK_DIR)) {
     written.push(...writeStripMocks(STRIP_MOCK_DIR));
+  }
+  if (fs.existsSync(PICKER_MOCK_DIR)) {
+    written.push(...writePickerMocks(PICKER_MOCK_DIR));
   }
   return written;
 }
@@ -228,9 +232,184 @@ export function writeStripMocks(outDir: string): string[] {
   return written;
 }
 
+function pickerSection(
+  x: number,
+  file: string,
+  value: string,
+): string {
+  return [
+    `<svg x="${
+      x + 16
+    }" y="18" width="64" height="64" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">${
+      tileInner(file)
+    }</svg>`,
+    `<text x="${
+      x + 136
+    }" y="64" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="28" font-weight="600">${value}</text>`,
+  ].join("");
+}
+
+function menuSection(
+  x: number,
+  files: string[],
+  highlight: number,
+  count: number,
+): string {
+  const left = files[0];
+  const center = files[1];
+  const right = files[2];
+  const parts: string[] = [];
+  if (left) {
+    parts.push(
+      `<svg x="${
+        x + 10
+      }" y="28" width="40" height="40" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">${
+        tileInner(left)
+      }</svg>`,
+    );
+  }
+  parts.push(
+    `<rect x="${x + 68}" y="14" width="64" height="64" rx="8" fill="#1c2a38"/>`,
+    `<svg x="${
+      x + 70
+    }" y="16" width="60" height="60" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">${
+      tileInner(center)
+    }</svg>`,
+  );
+  if (right) {
+    parts.push(
+      `<svg x="${
+        x + 150
+      }" y="28" width="40" height="40" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">${
+        tileInner(right)
+      }</svg>`,
+    );
+  }
+  const gap = 100 / (count + 1);
+  for (let i = 0; i < count; i++) {
+    const cx = x + 50 + gap * (i + 1);
+    const filled = i === highlight;
+    parts.push(
+      `<circle cx="${cx}" cy="90" r="3" fill="${
+        filled ? "#31A8FF" : "none"
+      }" stroke="#c8c8c8" stroke-width="1.2"/>`,
+    );
+  }
+  return parts.join("");
+}
+
+/** Approximate 800×100 picker strip: glyph + live value, no function-name text. */
+export function stripPickerMockSvg(): string {
+  const cells = [
+    { file: "ps-size", value: "20" },
+    { file: "ps-hard", value: "100" },
+    { file: "ps-opacity", value: "100" },
+    { file: "ps-zoom", value: "100" },
+  ];
+  const parts = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 100" width="800" height="100">`,
+    `<rect width="800" height="100" fill="#000000"/>`,
+  ];
+  cells.forEach((cell, i) => {
+    const x = i * 200;
+    if (i > 0) {
+      parts.push(
+        `<line x1="${x}" y1="10" x2="${x}" y2="90" stroke="#2a2d33" stroke-width="1"/>`,
+      );
+    }
+    parts.push(pickerSection(x, cell.file, cell.value));
+  });
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+/** Approximate: menu open on knob 1 (size list, hardness highlighted). */
+export function stripPickerMenuMockSvg(): string {
+  const cells = [
+    { file: "ps-size", value: "20" },
+    { file: "ps-hard", value: "100" },
+    { file: "ps-opacity", value: "100" },
+    { file: "ps-zoom", value: "100" },
+  ];
+  const parts = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 100" width="800" height="100">`,
+    `<rect width="800" height="100" fill="#000000"/>`,
+  ];
+  cells.forEach((cell, i) => {
+    const x = i * 200;
+    if (i > 0) {
+      parts.push(
+        `<line x1="${x}" y1="10" x2="${x}" y2="90" stroke="#2a2d33" stroke-width="1"/>`,
+      );
+    }
+    if (i === 0) {
+      parts.push(
+        menuSection(x, ["ps-size", "ps-hard", "ps-opacity"], 1, 4),
+      );
+    } else {
+      parts.push(pickerSection(x, cell.file, cell.value));
+    }
+  });
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+/** Approximate: after picking hardness on knob 1. */
+export function stripPickerPickedMockSvg(): string {
+  const cells = [
+    { file: "ps-hard", value: "100" },
+    { file: "ps-hard", value: "100" },
+    { file: "ps-opacity", value: "100" },
+    { file: "ps-zoom", value: "100" },
+  ];
+  const parts = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 100" width="800" height="100">`,
+    `<rect width="800" height="100" fill="#000000"/>`,
+  ];
+  cells.forEach((cell, i) => {
+    const x = i * 200;
+    if (i > 0) {
+      parts.push(
+        `<line x1="${x}" y1="10" x2="${x}" y2="90" stroke="#2a2d33" stroke-width="1"/>`,
+      );
+    }
+    parts.push(pickerSection(x, cell.file, cell.value));
+  });
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+export function writePickerMocks(outDir: string): string[] {
+  fs.mkdirSync(outDir, { recursive: true });
+  const bin = rsvg();
+  const tmp = path.join(os.tmpdir(), "lumendeck-picker-mock");
+  fs.mkdirSync(tmp, { recursive: true });
+  const jobs: Array<{ name: string; svg: string }> = [
+    { name: "strip-mock-picker.png", svg: stripPickerMockSvg() },
+    { name: "strip-mock-menu.png", svg: stripPickerMenuMockSvg() },
+    { name: "strip-mock-picked.png", svg: stripPickerPickedMockSvg() },
+  ];
+  const written: string[] = [];
+  for (const job of jobs) {
+    const svgPath = path.join(tmp, `${job.name}.svg`);
+    fs.writeFileSync(svgPath, job.svg);
+    const pngPath = path.join(outDir, job.name);
+    const r = spawnSync(bin, ["-o", pngPath, svgPath], { encoding: "utf8" });
+    if (r.status !== 0) {
+      throw new Error(`picker mock ${job.name}: ${r.stderr || r.stdout}`);
+    }
+    written.push(pngPath);
+  }
+  return written;
+}
+
 if ((import.meta as { main?: boolean }).main) {
   const out = process.argv[2] ?? "build/plugin/icons";
   writeIcons(out);
   if (fs.existsSync(CONTACT_DIR)) writeContactSheets(CONTACT_DIR);
   if (fs.existsSync(STRIP_MOCK_DIR)) writeStripMocks(STRIP_MOCK_DIR);
+  if (fs.existsSync(PICKER_MOCK_DIR)) writePickerMocks(PICKER_MOCK_DIR);
 }

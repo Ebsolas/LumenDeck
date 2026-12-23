@@ -12,6 +12,7 @@ import {
   LR_ENCODER_STRIP,
   PS_ENCODER_STRIP,
 } from "../shared/strip.ts";
+import { encoderPickerSettings } from "../shared/picker.ts";
 import defaults from "../../data/defaults.json" with { type: "json" };
 import shortcuts from "../../data/lr-cloud-shortcuts.json" with {
   type: "json",
@@ -59,9 +60,9 @@ function diskAction(uuid: string): DiskAction {
       stack_color: "",
       trigger_description: {
         long_touch: "",
-        push: "Reset",
+        push: "Reset / pick",
         rotate: "Adjust",
-        touch: "Reset",
+        touch: "Function menu",
       },
       background: "",
       layout: "$A1",
@@ -116,7 +117,9 @@ function instance(
     context: `${controller}.${position}.0`,
     states: action.states.map((s) => ({ ...s })),
     current_state: 0,
-    settings: strip ? { ...strip, ...settings } : settings,
+    settings: strip
+      ? { ...strip, ...encoderPickerSettings(uuid), ...settings }
+      : settings,
     children: null,
   };
 }

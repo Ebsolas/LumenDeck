@@ -212,10 +212,16 @@ export function dispatchPhotoshop(
         }
         return ok({ ...snapshotPs(state), flipped: axis });
       }
-      case "ps.view.rotate":
-        state.viewRotation =
-          (state.viewRotation + num(params.delta, ticks || 15)) % 360;
+      case "ps.view.rotate": {
+        const spec = psDialById("viewRotate");
+        if (params.value !== undefined) {
+          state.viewRotation = applySet(spec, num(params.value, spec.reset));
+        } else {
+          const delta = num(params.delta, ticks || spec.step);
+          state.viewRotation = applySet(spec, state.viewRotation + delta);
+        }
         return ok(state);
+      }
       case "ps.action.run": {
         const name = String(params.name ?? "");
         const set = String(params.set ?? "");

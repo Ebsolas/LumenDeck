@@ -187,6 +187,32 @@ const LR: Record<string, string> = {
   "lr-k2": knob(2),
   "lr-k3": knob(3),
   "lr-k4": knob(4),
+  "lr-exposure":
+    `<circle ${S} cx="56" cy="52" r="16"/><line ${S} x1="56" y1="24" x2="56" y2="32"/><line ${S} x1="56" y1="72" x2="56" y2="80"/><line ${S} x1="28" y1="52" x2="36" y2="52"/><line ${S} x1="76" y1="52" x2="84" y2="52"/><line ${S} x1="36" y1="32" x2="42" y2="38"/><line ${S} x1="70" y1="66" x2="76" y2="72"/><line ${S} x1="36" y1="72" x2="42" y2="66"/><line ${S} x1="70" y1="38" x2="76" y2="32"/>`,
+  "lr-contrast":
+    `<circle ${S} cx="56" cy="52" r="26"/><path ${F} d="M56 26a26 26 0 0 1 0 52z"/>`,
+  "lr-highlights":
+    `<path ${S} d="M28 72h56L70 44 56 58 42 36z"/><circle ${F} cx="72" cy="32" r="6"/>`,
+  "lr-shadows":
+    `<path ${S} d="M28 32h56L70 60 56 46 42 68z"/><circle ${F} cx="40" cy="72" r="6"/>`,
+  "lr-whites":
+    `<rect ${S} x="30" y="30" width="52" height="48" rx="4"/><rect ${F} x="38" y="38" width="36" height="32" rx="2" opacity="0.85"/>`,
+  "lr-blacks":
+    `<rect ${S} x="30" y="30" width="52" height="48" rx="4"/><rect ${F} x="38" y="38" width="36" height="32" rx="2"/>`,
+  "lr-temp":
+    `<path ${S} d="M52 28c-6 0-10 5-10 12v20a14 14 0 1 0 20 0V40c0-7-4-12-10-12z"/><circle ${F} cx="52" cy="68" r="6"/><line ${S} x1="72" y1="36" x2="84" y2="28"/><line ${S} x1="74" y1="44" x2="86" y2="44"/><line ${S} x1="72" y1="52" x2="84" y2="60"/>`,
+  "lr-tint":
+    `<circle ${S} cx="40" cy="52" r="16"/><circle ${S} cx="72" cy="52" r="16"/><circle ${F} cx="40" cy="52" r="6"/><circle ${S} cx="72" cy="52" r="6"/>`,
+  "lr-vibrance":
+    `<path ${S} d="M28 64c8-24 20-36 28-36s20 12 28 36"/><path ${S} d="M36 64c6-16 14-24 20-24s14 8 20 24"/>`,
+  "lr-saturation":
+    `<circle ${S} cx="56" cy="52" r="26"/><circle ${F} cx="56" cy="52" r="12"/>`,
+  "lr-texture":
+    `<circle ${F} cx="36" cy="36" r="3"/><circle ${F} cx="56" cy="32" r="3"/><circle ${F} cx="76" cy="38" r="3"/><circle ${F} cx="44" cy="52" r="3"/><circle ${F} cx="64" cy="48" r="3"/><circle ${F} cx="34" cy="64" r="3"/><circle ${F} cx="52" cy="68" r="3"/><circle ${F} cx="72" cy="62" r="3"/><circle ${F} cx="84" cy="52" r="3"/>`,
+  "lr-clarity":
+    `<polygon ${S} points="56,24 84,52 56,80 28,52"/><polygon ${F} points="56,40 68,52 56,64 44,52"/>`,
+  "lr-dehaze":
+    `<path ${S} d="M28 40h40c8 0 14 6 14 12s-6 12-14 12H40"/><path ${S} d="M36 72h32"/><path ${S} d="M44 80h24"/>`,
 };
 
 const PLUGIN_GLYPH =

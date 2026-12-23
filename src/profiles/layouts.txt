@@ -5,7 +5,9 @@ Device: VSDInside N4 Pro (OpenDeck namespace "n4")
 Keys: 2 rows x 5 columns (112px), left-to-right, top-to-bottom, positions 0-9
 Knobs: 4 encoders, left-to-right, positions 0-3
 Touch strip: 800x130 encoder feedback display (not an Infobar action host)
-  Default layout classic = knob name + live value (no glyph). icon = glyph only.
+  Default layout picker = glyph + live value (no function-name title).
+  classic = knob name + live value (no glyph). icon = glyph only.
+  Tap a section (patched akp05 touchTap) to open that knob's function menu.
 
 Copy the matching JSON into:
   %APPDATA%\opendeck\profiles\<deviceId>\
@@ -19,8 +21,10 @@ Keys:
   [ Redo  | NewLy  | Mask  | FlipH| Action]
 
 Knobs:  Size | Hardness | Opacity | Zoom
-  Tap a strip section to reset that knob. Long-press to toggle min/max.
-  Swipe left / right = Undo / Redo. The section flashes that word for ~1s.
+  Tap a strip section to open that knob's function menu (glyphs + dots).
+  Turn or swipe wraps the list; tap or knob press picks; timeout (~5s) cancels.
+  Knob press with the menu closed = reset the active function.
+  Long-press to toggle min/max. Swipe with no menu = Undo / Redo.
 
 ------------------------------------------------------------------------------
 Photoshop — Layers  (n4pro-photoshop-layers.json)
@@ -30,7 +34,8 @@ Keys:
   [ Lvl | HueSat  | Blend    | Crop    | Move   ]
 
 Knobs:  Flow | History | Rotate view | Size
-  Tap = reset, long-press = toggle, swipe left/right = Undo/Redo.
+  Tap = function menu, knob press = reset (or pick if menu open),
+  long-press = toggle, swipe left/right = Undo/Redo (or scroll an open menu).
 
 ------------------------------------------------------------------------------
 Lightroom Classic — Main  (n4pro-lightroom-classic-main.json)
@@ -44,8 +49,10 @@ Knobs (page-relative; Page key cycles Tone / Range / Color / Presence):
   Range:    Whites   | Blacks   | Texture    | Clarity
   Color:    Temp     | Tint     | Vibrance   | Saturation
   Presence: Dehaze   | Texture  | Clarity    | Saturation
-  Tap a strip section to reset that slider. Long-press cycles the knob page.
-  Swipe left / right = previous / next photo.
+  Tap a strip section to open that knob's function menu (develop sliders).
+  Knob press = reset the active slider (or pick if menu open).
+  Long-press cycles the knob page (saved picks still win on that knob).
+  Swipe left / right = previous / next photo (or scroll an open menu).
 
 ------------------------------------------------------------------------------
 Lightroom Classic — Library  (n4pro-lightroom-classic-library.json)
@@ -54,8 +61,9 @@ Keys:
   [ *0 | *2 | *4 | Unflag | Copy ]
   [ Pst| Rst| Crp| Library| Preset]
 
-Knobs: same page-relative develop knobs as Main.
-  Tap = reset slider, long-press = knob page, swipe = previous / next photo.
+Knobs: same develop knobs as Main (shared saved picks).
+  Tap = function menu, knob press = reset / pick, long-press = knob page,
+  swipe = previous / next photo (or scroll an open menu).
 
 ------------------------------------------------------------------------------
 Lightroom cloud (desktop)  (n4pro-lightroom-cloud.json)

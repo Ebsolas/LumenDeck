@@ -300,12 +300,18 @@ netTest("touchTap, dialDown fallback, and swipe UDP", async () => {
   const untilFlash = Date.now() + 4000;
   while (
     Date.now() < untilFlash &&
-    !events.some((e) => e.includes("setFeedback") && e.includes("Undo"))
+    !events.some((e) =>
+      e.includes("setFeedback") &&
+      (e.includes("Undo") || e.includes("ps-undo.png"))
+    )
   ) {
     await new Promise((r) => setTimeout(r, 50));
   }
   assertEquals(
-    events.some((e) => e.includes("setFeedback") && e.includes("Undo")),
+    events.some((e) =>
+      e.includes("setFeedback") &&
+      (e.includes("Undo") || e.includes("ps-undo.png"))
+    ),
     true,
     events.join("\n"),
   );
@@ -316,17 +322,23 @@ netTest("touchTap, dialDown fallback, and swipe UDP", async () => {
     context,
     device: "n4test",
     payload: {
-      settings: { pressAction: "none" },
+      settings: { pressAction: "none", tapAction: "none" },
       coordinates: { row: 0, column: 0 },
       controller: "Encoder",
     },
   }));
   const resetsBefore = lrCmds.filter((c) => c === "lr.slider.reset").length;
-  await new Promise((r) => setTimeout(r, 400));
+  const untilPress = Date.now() + 8000;
+  while (
+    Date.now() < untilPress &&
+    lrCmds.filter((c) => c === "lr.slider.reset").length <= resetsBefore
+  ) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
   assertEquals(
-    lrCmds.filter((c) => c === "lr.slider.reset").length,
-    resetsBefore,
-    "stock none pressAction must ignore dialDown",
+    lrCmds.filter((c) => c === "lr.slider.reset").length > resetsBefore,
+    true,
+    "knob press always resets when the menu is closed",
   );
 
   udp.close();

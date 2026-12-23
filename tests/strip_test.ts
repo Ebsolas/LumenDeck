@@ -21,6 +21,9 @@ import { percentOf, psDialById, sliderById } from "../src/shared/clamp.ts";
 import {
   stripClassicMockSvg,
   stripIconMockSvg,
+  stripPickerMenuMockSvg,
+  stripPickerMockSvg,
+  stripPickerPickedMockSvg,
 } from "../scripts/generate_icons.ts";
 
 const LAYOUT_DIR = path.join(
@@ -29,11 +32,13 @@ const LAYOUT_DIR = path.join(
 );
 
 Deno.test("strip layout ids map to plugin JSON files", () => {
-  assertEquals(normalizeStripLayout(undefined), "classic");
-  assertEquals(normalizeStripLayout("nope"), "classic");
+  assertEquals(normalizeStripLayout(undefined), "picker");
+  assertEquals(normalizeStripLayout("nope"), "picker");
   assertEquals(normalizeStripLayout("bar"), "bar");
   assertEquals(normalizeStripLayout("icon"), "icon");
   assertEquals(normalizeStripLayout("classic"), "classic");
+  assertEquals(normalizeStripLayout("picker"), "picker");
+  assertEquals(stripLayoutPath("picker"), "layouts/picker.json");
   assertEquals(stripLayoutPath("classic"), "layouts/classic.json");
   assertEquals(stripLayoutPath("bar"), "layouts/bar.json");
   assertEquals(stripLayoutPath("icon"), "layouts/icon.json");
@@ -54,9 +59,13 @@ Deno.test("shipped encoder layouts have expected keys", () => {
   const classic = readLayout("classic.json");
   const bar = readLayout("bar.json");
   const icon = readLayout("icon.json");
+  const picker = readLayout("picker.json");
+  const menu = readLayout("menu.json");
   assertEquals(classic.id, "classic");
   assertEquals(bar.id, "bar");
   assertEquals(icon.id, "icon");
+  assertEquals(picker.id, "picker");
+  assertEquals(menu.id, "menu");
   const keys = (layout: { items: { key: string }[] }) =>
     layout.items.map((i) => i.key).sort();
   // classic: label + value only. An empty icon item would make OpenDeck
@@ -65,6 +74,12 @@ Deno.test("shipped encoder layouts have expected keys", () => {
   assertEquals(keys(bar), ["background", "indicator", "title", "value"]);
   // icon: glyph only. An empty title item would fall back to the action name.
   assertEquals(keys(icon), ["background", "icon"]);
+  // picker: glyph + live value, no title (no doubled function name).
+  assertEquals(keys(picker), ["background", "icon", "value"]);
+  assertEquals(picker.items.find((i) => i.key === "title"), undefined);
+  // menu: three glyphs + dots, no text.
+  assertEquals(keys(menu), ["background", "center", "dots", "left", "right"]);
+  assertEquals(menu.items.find((i) => i.type === "text"), undefined);
   assertEquals(classic.items.find((i) => i.key === "icon"), undefined);
   assertEquals(icon.items.find((i) => i.key === "title"), undefined);
   assertEquals(icon.items.find((i) => i.key === "value"), undefined);
@@ -72,7 +87,14 @@ Deno.test("shipped encoder layouts have expected keys", () => {
     bar.items.find((i) => i.key === "indicator")?.type,
     "bar",
   );
-  for (const item of [...classic.items, ...icon.items]) {
+  for (
+    const item of [
+      ...classic.items,
+      ...icon.items,
+      ...picker.items,
+      ...menu.items,
+    ]
+  ) {
     const r = item.rect;
     if (!r) continue;
     assertEquals(r.length, 4);
@@ -109,9 +131,10 @@ Deno.test("press action defaults to reset", () => {
 });
 
 Deno.test("tapAction falls back to legacy pressAction", () => {
-  assertEquals(tapActionFromSettings({}), "reset");
+  assertEquals(tapActionFromSettings({}), "picker");
   assertEquals(tapActionFromSettings({ pressAction: "none" }), "none");
   assertEquals(tapActionFromSettings({ tapAction: "toggle" }), "toggle");
+  assertEquals(tapActionFromSettings({ tapAction: "picker" }), "picker");
   assertEquals(
     tapActionFromSettings({ tapAction: "none", pressAction: "reset" }),
     "none",
@@ -265,6 +288,19 @@ Deno.test("background color becomes a png data URL", () => {
   assertEquals(url, generated);
 });
 
+Deno.test("picker feedback is glyph + value, never a title", () => {
+  const payload = encoderFeedbackPayload(
+    { ...EMPTY_APPEARANCE, layout: "picker" },
+    "Size",
+    "20",
+    50,
+    "icons/ps-size.png",
+  );
+  assertEquals(payload.title, undefined);
+  assertEquals(payload.value, "20");
+  assertEquals(payload.icon, "icons/ps-size.png");
+});
+
 Deno.test("normalizeConfig keeps strip defaults on old files", () => {
   const cfg = normalizeConfig({
     token: "a".repeat(32),
@@ -272,7 +308,7 @@ Deno.test("normalizeConfig keeps strip defaults on old files", () => {
     lightroomPort: 19842,
     lightroomListenPort: 19843,
   });
-  assertEquals(cfg.stripLayout, "classic");
+  assertEquals(cfg.stripLayout, "picker");
   assertEquals(cfg.stripTextColor, "");
   assertEquals(cfg.stripBarFillColor, "");
   assertEquals(cfg.stripBarBackgroundColor, "");
@@ -308,7 +344,7 @@ Deno.test("normalizeConfig clamps strip fields", () => {
     token: "a".repeat(32),
     stripLayout: "nope",
   } as unknown as Partial<LumenConfig>);
-  assertEquals(invalid.stripLayout, "classic");
+  assertEquals(invalid.stripLayout, "picker");
 });
 
 Deno.test("percentOf maps range onto 0-100", () => {
@@ -334,4 +370,14 @@ Deno.test("strip mocks are title+value or glyph, never both", () => {
   assertEquals(icon.includes(">Size<"), false);
   assertEquals(icon.includes(">Hardness<"), false);
   assertEquals(icon.includes(`viewBox="0 0 ${112} ${112}"`), true);
+  const picker = stripPickerMockSvg();
+  assertEquals(picker.includes(">Size<"), false);
+  assertEquals(picker.includes(">Hardness<"), false);
+  assertEquals(picker.includes(">20<"), true);
+  const menu = stripPickerMenuMockSvg();
+  assertEquals(menu.includes(">Size<"), false);
+  assertEquals(menu.includes(">Hardness<"), false);
+  const picked = stripPickerPickedMockSvg();
+  assertEquals(picked.includes(">Size<"), false);
+  assertEquals(picked.includes(">100<"), true);
 });

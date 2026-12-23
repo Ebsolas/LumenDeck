@@ -42,12 +42,29 @@ import {
   swipeActionLabel,
   tapActionFromSettings,
 } from "../shared/strip.ts";
+import {
+  emptyPickerSession,
+  functionListFromSettings,
+  loadStripState,
+  MENU_LAYOUT_PATH,
+  menuFeedbackPayload,
+  nativeFnId,
+  normalizeMenuTimeout,
+  pickerFn,
+  pickerPersistenceKey,
+  type PickerSession,
+  reducePicker,
+  resolveSelection,
+  saveStripState,
+  type SlotInfo,
+} from "../shared/picker.ts";
 
 type Instance = {
   context: string;
   uuid: string;
   settings: Record<string, unknown>;
   controller: string;
+  column: number;
 };
 
 const instances = new Map<string, Instance>();
@@ -64,10 +81,18 @@ let swipeSock: dgram.Socket | null = null;
 type DialSlot = { pending: number; running: boolean };
 const dialSlots = new Map<string, DialSlot>();
 
-type StripFlash = { title: string; value: string; until: number };
+type StripFlash = {
+  title: string;
+  value: string;
+  until: number;
+  icon?: string;
+};
 const flashes = new Map<string, StripFlash>();
 const flashTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const FLASH_MS = 1000;
+const lastLayout = new Map<string, string>();
+let picker: PickerSession = emptyPickerSession();
+let menuTimer: ReturnType<typeof setTimeout> | null = null;
 
 function pushGlobalSettings(): void {
   od.setGlobalSettings({
@@ -104,14 +129,168 @@ function applyEncoderLayout(inst: Instance): void {
   if (inst.controller !== "Encoder") return;
   const def = actionByUuid(inst.uuid);
   if (!def?.controllers.includes("Encoder")) return;
-  od.setFeedbackLayout(inst.context, stripLayoutPath(config.stripLayout));
+  const path = picker.openContext === inst.context
+    ? MENU_LAYOUT_PATH
+    : stripLayoutPath(config.stripLayout);
+  if (lastLayout.get(inst.context) === path) return;
+  lastLayout.set(inst.context, path);
+  od.setFeedbackLayout(inst.context, path);
 }
 
 function applyEncoderLayouts(): void {
   for (const inst of instances.values()) {
+    lastLayout.delete(inst.context);
     applyEncoderLayout(inst);
     refreshInstance(inst);
   }
+}
+
+function columnFromPayload(
+  payload: Record<string, unknown>,
+  fallback = 0,
+): number {
+  const coords = payload.coordinates as Record<string, unknown> | undefined;
+  const n = Number(coords?.column);
+  if (Number.isInteger(n) && n >= 0) return n;
+  return fallback;
+}
+
+function persistSelections(): void {
+  try {
+    saveStripState(
+      { selections: picker.selections },
+      path.dirname(configFilePath),
+    );
+  } catch {
+    // config dir may be read-only in tests
+  }
+}
+
+function slotFor(inst: Instance): SlotInfo {
+  const def = actionByUuid(inst.uuid);
+  const app = def?.app ?? "photoshop";
+  return {
+    context: inst.context,
+    key: pickerPersistenceKey(app, inst.uuid, inst.column),
+    list: functionListFromSettings(inst.settings, inst.uuid),
+    pickerEnabled: tapActionFromSettings(inst.settings) === "picker",
+  };
+}
+
+function allSlots(): SlotInfo[] {
+  const out: SlotInfo[] = [];
+  for (const inst of instances.values()) {
+    if (inst.controller === "Encoder") out.push(slotFor(inst));
+  }
+  return out;
+}
+
+function activeFnId(inst: Instance): string {
+  const slot = slotFor(inst);
+  return resolveSelection(
+    slot.list,
+    picker.selections[slot.key],
+    nativeFnId(inst.uuid),
+  );
+}
+
+function menuTimeoutMs(inst: Instance): number {
+  return normalizeMenuTimeout(inst.settings.menuTimeout) * 1000;
+}
+
+function armMenuTimer(inst: Instance): void {
+  if (menuTimer) clearTimeout(menuTimer);
+  menuTimer = setTimeout(() => {
+    menuTimer = null;
+    applyPickerEvent({ type: "timeout" });
+  }, menuTimeoutMs(inst));
+}
+
+function clearMenuTimer(): void {
+  if (menuTimer) {
+    clearTimeout(menuTimer);
+    menuTimer = null;
+  }
+}
+
+function applyPickerEvent(
+  event:
+    | { type: "tap"; context: string; hold?: boolean }
+    | { type: "press"; context: string }
+    | { type: "turn"; context: string; ticks: number }
+    | { type: "swipe"; direction: "left" | "right" }
+    | { type: "timeout" },
+): "adjust" | "reset" | "legacy-tap" | "legacy-hold" | "handled" {
+  const result = reducePicker(picker, event, allSlots());
+  picker = result.session;
+  let outcome: "adjust" | "reset" | "legacy-tap" | "legacy-hold" | "handled" =
+    "handled";
+  let timerInst: Instance | undefined;
+  for (const action of result.actions) {
+    switch (action.kind) {
+      case "open": {
+        const inst = instances.get(action.context);
+        if (inst) {
+          lastLayout.delete(inst.context);
+          applyEncoderLayout(inst);
+          refreshInstance(inst);
+          timerInst = inst;
+        }
+        break;
+      }
+      case "close": {
+        clearMenuTimer();
+        for (const inst of instances.values()) {
+          if (inst.controller !== "Encoder") continue;
+          lastLayout.delete(inst.context);
+          applyEncoderLayout(inst);
+          refreshInstance(inst);
+        }
+        break;
+      }
+      case "pick": {
+        persistSelections();
+        const inst = instances.get(action.context);
+        if (inst) {
+          lastLayout.delete(inst.context);
+          applyEncoderLayout(inst);
+          refreshInstance(inst);
+        }
+        break;
+      }
+      case "scroll": {
+        const inst = instances.get(action.context);
+        if (inst) {
+          applyEncoderLayout(inst);
+          refreshInstance(inst);
+          timerInst = inst;
+        }
+        break;
+      }
+      case "reset":
+        outcome = "reset";
+        break;
+      case "adjust":
+        outcome = "adjust";
+        break;
+      case "legacy-tap":
+        outcome = "legacy-tap";
+        break;
+      case "legacy-hold":
+        outcome = "legacy-hold";
+        break;
+      default:
+        break;
+    }
+  }
+  if (picker.openContext) {
+    const open = instances.get(picker.openContext);
+    if (open) armMenuTimer(open);
+    else if (timerInst) armMenuTimer(timerInst);
+  } else {
+    clearMenuTimer();
+  }
+  return outcome;
 }
 
 export async function run(
@@ -133,6 +312,8 @@ export async function run(
 
   od = await OpenDeckClient.connect(args);
   od.logMessage(`LumenDeck started; config ${loaded.path}`);
+  const stored = loadStripState(path.dirname(loaded.path));
+  picker = emptyPickerSession(stored.selections);
   pushGlobalSettings();
 
   bridge = new BridgeHub(config, {
@@ -198,11 +379,18 @@ async function handleEvent(ev: OdEvent): Promise<void> {
   const payload = (ev.payload ?? {}) as Record<string, unknown>;
   switch (ev.event) {
     case "willAppear": {
+      const uuid = String(ev.action ?? "");
+      const def = actionByUuid(uuid);
+      const column = columnFromPayload(
+        payload,
+        typeof def?.slot === "number" ? def.slot : 0,
+      );
       instances.set(context, {
         context,
-        uuid: String(ev.action ?? ""),
+        uuid,
         settings: (payload.settings as Record<string, unknown>) ?? {},
         controller: String(payload.controller ?? "Keypad"),
+        column,
       });
       const inst = instances.get(context)!;
       applyEncoderLayout(inst);
@@ -210,7 +398,11 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       break;
     }
     case "willDisappear":
+      if (picker.openContext === context) {
+        applyPickerEvent({ type: "timeout" });
+      }
       instances.delete(context);
+      lastLayout.delete(context);
       break;
     case "didReceiveSettings": {
       const inst = instances.get(context);
@@ -316,19 +508,26 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       await fire(context, undefined);
       break;
     case "dialDown": {
-      // Stock akp05 reports a strip section tap as this encoder press.
+      // Fork: physical knob click. Stock: strip tap and knob click are this event.
       mergeInstanceSettings(context, payload);
       const inst = instances.get(context);
-      if (!inst) break;
-      await applyEncoderGesture(inst, "tap");
+      if (!inst || inst.controller !== "Encoder") break;
+      const outcome = applyPickerEvent({ type: "press", context });
+      if (outcome === "reset") await applyEncoderReset(inst);
       break;
     }
     case "touchTap": {
       mergeInstanceSettings(context, payload);
       const inst = instances.get(context);
-      if (!inst) break;
+      if (!inst || inst.controller !== "Encoder") break;
       const hold = payload.hold === true;
-      await applyEncoderGesture(inst, hold ? "hold" : "tap");
+      const outcome = applyPickerEvent({
+        type: "tap",
+        context,
+        hold,
+      });
+      if (outcome === "legacy-tap") await applyEncoderGesture(inst, "tap");
+      if (outcome === "legacy-hold") await applyEncoderGesture(inst, "hold");
       break;
     }
     default:
@@ -355,8 +554,13 @@ function alertKeyFailure(context: string): void {
   if (!isEncoder(context)) od.showAlert(context);
 }
 
-function flashEncoder(context: string, title: string, value: string): void {
-  flashes.set(context, { title, value, until: Date.now() + FLASH_MS });
+function flashEncoder(
+  context: string,
+  title: string,
+  value: string,
+  icon?: string,
+): void {
+  flashes.set(context, { title, value, until: Date.now() + FLASH_MS, icon });
   const prev = flashTimers.get(context);
   if (prev) clearTimeout(prev);
   const inst = instances.get(context);
@@ -372,10 +576,10 @@ function flashEncoder(context: string, title: string, value: string): void {
   );
 }
 
-function flashAllEncoders(title: string, value: string): void {
+function flashAllEncoders(title: string, value: string, icon?: string): void {
   for (const inst of instances.values()) {
     if (inst.controller === "Encoder") {
-      flashEncoder(inst.context, title, value);
+      flashEncoder(inst.context, title, value, icon);
     }
   }
 }
@@ -387,6 +591,11 @@ function currentPageLabel(): string {
 
 async function enqueueDial(context: string, ticks: number): Promise<void> {
   if (!Number.isFinite(ticks)) return;
+  const inst = instances.get(context);
+  if (inst && inst.controller === "Encoder") {
+    const outcome = applyPickerEvent({ type: "turn", context, ticks });
+    if (outcome !== "adjust") return;
+  }
   let slot = dialSlots.get(context);
   if (!slot) {
     slot = { pending: 0, running: false };
@@ -411,6 +620,34 @@ async function enqueueDial(context: string, ticks: number): Promise<void> {
   }
 }
 
+function statusFlashValue(
+  inst: Instance,
+  fb: { value: string },
+  status: string,
+): string {
+  if (config.stripLayout === "picker" || config.stripLayout === "icon") {
+    return fb.value;
+  }
+  void inst;
+  return status;
+}
+
+async function applyEncoderReset(inst: Instance): Promise<void> {
+  try {
+    await fireReset(inst.context);
+    const def = actionByUuid(inst.uuid);
+    const fb = def ? feedbackFor(def, inst) : { title: "Reset", value: "" };
+    flashEncoder(
+      inst.context,
+      fb.title,
+      statusFlashValue(inst, fb, "Reset"),
+      fb.icon,
+    );
+  } catch {
+    flashEncoder(inst.context, "Failed", "");
+  }
+}
+
 async function applyEncoderGesture(
   inst: Instance,
   kind: "tap" | "hold",
@@ -428,8 +665,13 @@ async function applyEncoderGesture(
     }
     if (action === "toggle") {
       await fireToggle(inst.context);
-      const fb = def ? feedbackFor(def) : { title: "Toggle", value: "" };
-      flashEncoder(inst.context, fb.title, "Toggle");
+      const fb = def ? feedbackFor(def, inst) : { title: "Toggle", value: "" };
+      flashEncoder(
+        inst.context,
+        fb.title,
+        statusFlashValue(inst, fb, "Toggle"),
+        fb.icon,
+      );
       return;
     }
     if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
@@ -439,8 +681,13 @@ async function applyEncoderGesture(
     } else if (def?.dialId) {
       await fireReset(inst.context);
     }
-    const fb = def ? feedbackFor(def) : { title: "Reset", value: "" };
-    flashEncoder(inst.context, fb.title, "Reset");
+    const fb = def ? feedbackFor(def, inst) : { title: "Reset", value: "" };
+    flashEncoder(
+      inst.context,
+      fb.title,
+      statusFlashValue(inst, fb, "Reset"),
+      fb.icon,
+    );
   } catch {
     flashEncoder(inst.context, "Failed", "");
   }
@@ -494,6 +741,10 @@ async function executeSwipe(action: SwipeAction): Promise<void> {
 }
 
 async function onSwipe(direction: "left" | "right"): Promise<void> {
+  if (picker.openContext) {
+    applyPickerEvent({ type: "swipe", direction });
+    return;
+  }
   const action = visibleSwipeAction(direction);
   if (action === "none") return;
   try {
@@ -502,7 +753,16 @@ async function onSwipe(direction: "left" | "right"): Promise<void> {
       flashAllEncoders(currentPageLabel(), "");
     } else {
       const label = swipeActionLabel(action);
-      if (label) flashAllEncoders(label, "");
+      const icon = action === "ps.undo"
+        ? "icons/ps-undo.png"
+        : action === "ps.redo"
+        ? "icons/ps-redo.png"
+        : action === "lr.photo.prev"
+        ? "icons/lr-prev.png"
+        : action === "lr.photo.next"
+        ? "icons/lr-next.png"
+        : undefined;
+      if (label) flashAllEncoders(label, "", icon);
     }
   } catch {
     flashAllEncoders("Failed", "");
@@ -518,9 +778,81 @@ async function firePage(delta: number): Promise<void> {
   applyState("lightroom-classic", data);
 }
 
+function currentFnValue(fn: NonNullable<ReturnType<typeof pickerFn>>): number {
+  if (fn.app === "lightroom-classic") {
+    const values = (lrState.values as Record<string, number> | undefined) ?? {};
+    return Number(values[fn.stateKey] ?? fn.spec.reset);
+  }
+  return Number(psState[fn.stateKey] ?? fn.spec.reset);
+}
+
+async function fireFnAdjust(
+  inst: Instance,
+  ticks: number,
+): Promise<void> {
+  const fn = pickerFn(activeFnId(inst));
+  const def = actionByUuid(inst.uuid);
+  if (fn) {
+    const params: Record<string, unknown> = { ticks };
+    if (fn.app === "lightroom-classic") params.param = fn.id;
+    if (fn.id === "rotate") params.delta = ticks * fn.spec.step;
+    const data = await sendAppCommand(fn.app, fn.adjustCmd, params);
+    applyState(fn.app, data);
+    return;
+  }
+  if (!def) {
+    alertKeyFailure(inst.context);
+    return;
+  }
+  const params = paramsForAction(def, inst.settings, ticks);
+  const data = await sendAppCommand(def.app, def.cmd, params);
+  applyState(def.app, data);
+}
+
+async function fireFnSet(
+  inst: Instance,
+  value: number,
+): Promise<void> {
+  const fn = pickerFn(activeFnId(inst));
+  if (!fn) return;
+  if (fn.resetCmd && value === fn.spec.reset) {
+    const params: Record<string, unknown> = {};
+    if (fn.app === "lightroom-classic") params.param = fn.id;
+    const data = await sendAppCommand(fn.app, fn.resetCmd, params);
+    applyState(fn.app, data);
+    return;
+  }
+  if (fn.setCmd) {
+    const params: Record<string, unknown> = { value };
+    if (fn.app === "lightroom-classic") params.param = fn.id;
+    const data = await sendAppCommand(fn.app, fn.setCmd, params);
+    applyState(fn.app, data);
+    return;
+  }
+  if (fn.id === "rotate") {
+    const delta = value - currentFnValue(fn);
+    const data = await sendAppCommand(fn.app, fn.adjustCmd, { delta });
+    applyState(fn.app, data);
+    return;
+  }
+  const deltaTicks = Math.round((value - currentFnValue(fn)) / fn.spec.step);
+  if (deltaTicks === 0) return;
+  const params: Record<string, unknown> = { ticks: deltaTicks };
+  if (fn.id === "rotate") params.delta = deltaTicks * fn.spec.step;
+  const data = await sendAppCommand(fn.app, fn.adjustCmd, params);
+  applyState(fn.app, data);
+}
+
 async function fireToggle(context: string): Promise<void> {
   const inst = instances.get(context);
   if (!inst) return;
+  const fn = pickerFn(activeFnId(inst));
+  if (fn) {
+    const raw = currentFnValue(fn);
+    const next = raw === fn.spec.reset ? fn.spec.max : fn.spec.reset;
+    await fireFnSet(inst, next);
+    return;
+  }
   const def = actionByUuid(inst.uuid);
   if (!def) return;
   if (def.app === "lightroom-classic" && typeof def.slot === "number") {
@@ -563,8 +895,12 @@ async function fire(context: string, ticks: number | undefined): Promise<void> {
     alertKeyFailure(context);
     return;
   }
-  const params = paramsForAction(def, inst.settings, ticks);
   try {
+    if (inst.controller === "Encoder" && typeof ticks === "number") {
+      await fireFnAdjust(inst, ticks);
+      return;
+    }
+    const params = paramsForAction(def, inst.settings, ticks);
     const data = await sendAppCommand(def.app, def.cmd, params);
     applyState(def.app, data);
   } catch {
@@ -575,6 +911,11 @@ async function fire(context: string, ticks: number | undefined): Promise<void> {
 async function fireReset(context: string): Promise<void> {
   const inst = instances.get(context);
   if (!inst) return;
+  const fn = pickerFn(activeFnId(inst));
+  if (fn) {
+    await fireFnSet(inst, fn.spec.reset);
+    return;
+  }
   const def = actionByUuid(inst.uuid);
   if (!def) return;
   if (def.app === "lightroom-classic" && typeof def.slot === "number") {
@@ -656,13 +997,30 @@ function refreshInstance(inst: Instance): void {
   const def = actionByUuid(inst.uuid);
   if (!def) return;
   if (def.controllers.includes("Encoder") && inst.controller === "Encoder") {
-    const fb = feedbackFor(def);
+    applyEncoderLayout(inst);
+    if (picker.openContext === inst.context) {
+      const slot = slotFor(inst);
+      od.setFeedback(
+        inst.context,
+        menuFeedbackPayload(slot.list, picker.highlight, def.app),
+      );
+      return;
+    }
+    const fb = feedbackFor(def, inst);
     const flash = flashes.get(inst.context);
-    const title = flash && Date.now() < flash.until ? flash.title : fb.title;
-    const value = flash && Date.now() < flash.until ? flash.value : fb.value;
+    const live = flash && Date.now() < flash.until;
+    const title = live ? flash.title : fb.title;
+    const value = live && flash.value !== "" ? flash.value : fb.value;
+    const icon = live && flash.icon ? flash.icon : fb.icon;
     od.setFeedback(
       inst.context,
-      encoderFeedbackPayload(stripAppearance(), title, value, fb.percent),
+      encoderFeedbackPayload(
+        stripAppearance(),
+        title,
+        value,
+        fb.percent,
+        icon,
+      ),
     );
   } else {
     od.setTitle(inst.context, keyTitle(def));
@@ -671,8 +1029,21 @@ function refreshInstance(inst: Instance): void {
 
 function feedbackFor(
   def: ReturnType<typeof actionByUuid> & object,
-): { title: string; value: string; percent?: number } {
+  inst?: Instance,
+): { title: string; value: string; percent?: number; icon?: string } {
   if (!def) return { title: "", value: "" };
+  if (inst && inst.controller === "Encoder") {
+    const fn = pickerFn(activeFnId(inst));
+    if (fn) {
+      const raw = currentFnValue(fn);
+      return {
+        title: fn.label,
+        value: formatValue(fn.spec, raw),
+        percent: percentOf(fn.spec, raw),
+        icon: fn.icon,
+      };
+    }
+  }
   if (def.app === "photoshop" && def.dialId) {
     const spec = psDialById(def.dialId);
     const raw = Number(psState[def.dialId] ?? spec.reset);

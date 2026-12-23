@@ -101,12 +101,18 @@ Deno.test("shipped encoder settings include strip tap and swipe", () => {
   const psDial = ps.sliders[0];
   const lrDial = lr.sliders[0];
   if (!psDial || !lrDial) throw new Error("missing dials");
-  assertEquals(psDial.settings.tapAction, "reset");
+  assertEquals(psDial.settings.tapAction, "picker");
   assertEquals(psDial.settings.longPressAction, "toggle");
   assertEquals(psDial.settings.swipeLeftAction, "ps.undo");
   assertEquals(psDial.settings.swipeRightAction, "ps.redo");
-  assertEquals(lrDial.settings.tapAction, "reset");
+  assertEquals(String(psDial.settings.functionList).startsWith("size"), true);
+  assertEquals(psDial.settings.menuTimeout, 5);
+  assertEquals(lrDial.settings.tapAction, "picker");
   assertEquals(lrDial.settings.longPressAction, "page.cycle");
   assertEquals(lrDial.settings.swipeLeftAction, "lr.photo.prev");
   assertEquals(lrDial.settings.swipeRightAction, "lr.photo.next");
+  assertEquals(
+    String(lrDial.settings.functionList).includes("exposure"),
+    true,
+  );
 });

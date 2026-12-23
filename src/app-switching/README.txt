@@ -9,8 +9,9 @@ Install (no admin):
 
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File setup-app-switching.ps1
 
-Replace existing LumenDeck profile files (needed after a plugin update;
-reinstalling the .sdPlugin zip does not refresh these JSON files):
+Replace existing LumenDeck profile files (needed after a plugin update,
+including the strip function-picker settings; reinstalling the .sdPlugin zip
+does not refresh these JSON files):
 
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File setup-app-switching.ps1 -Force
 

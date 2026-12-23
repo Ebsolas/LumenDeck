@@ -50,10 +50,15 @@
     <div id="encoder-press" hidden>
       <label>Knob / strip tap</label>
       <select id="tapAction">
+        <option value="picker">Function picker menu</option>
         <option value="reset">Reset to default</option>
         <option value="toggle">Toggle min/max</option>
         <option value="none">Do nothing</option>
       </select>
+      <label>Function list (comma-separated ids)</label>
+      <input id="functionList" placeholder="size,hardness,opacity,flow" />
+      <label>Picker menu timeout (seconds)</label>
+      <input id="menuTimeout" type="number" min="1" max="30" />
       <label>Strip long press</label>
       <select id="longPressAction">
         <option value="page.cycle">Switch knob page</option>
@@ -100,6 +105,7 @@
       <input id="lightroomListenPort" type="number" />
       <label>Touch strip layout</label>
       <select id="stripLayout">
+        <option value="picker">Picker (glyph + value)</option>
         <option value="classic">Classic (title, value)</option>
         <option value="bar">Bar (title, value, percentage bar)</option>
         <option value="icon">Icon (glyph only)</option>
@@ -145,13 +151,17 @@
         <code>manifest.json</code> network domains. Strip layout and colors
         apply to encoder cells immediately. Empty color fields keep the
         current look. Patched akp05 0.12.0-lumen1 sends strip taps as
-        <code>touchTap</code> and swipes on UDP 127.0.0.1 (default 19844).
-        Stock akp05 reports a section tap as a knob press (<code>dialDown</code>);
-        that still uses the tap action. Shipped profiles set per-knob swipe to
-        Photoshop undo/redo or Lightroom previous/next photo; the global swipe
-        fields are the fallback when a knob has no override. A tap flashes
-        Reset on that section; a swipe flashes Undo / Redo / Prev / Next.
-        Classic and bar flash as text; icon layout stays glyph-only.
+        <code>touchTap</code> (open / pick the per-knob function menu) and
+        knob clicks as <code>dialDown</code> (reset, or pick if the menu is
+        open). Stock akp05 reports a section tap as a knob press
+        (<code>dialDown</code>); that always resets and does not open the
+        picker. Function lists are comma-separated ids (Photoshop:
+        size, hardness, opacity, flow, zoom, rotate, history; Lightroom:
+        exposure, contrast, highlights, shadows, whites, blacks, temperature,
+        tint, vibrance, saturation, texture, clarity, dehaze). Unknown ids
+        are ignored. A timeout (default 5 s) cancels the menu without
+        changing the selection. Picker layout shows glyph + live value only;
+        the menu shows glyphs (center highlighted) and dots, no names.
       </p>
     </div>
     <script>
@@ -177,10 +187,12 @@
         }
         if ((parsed.payload && parsed.payload.controller) === "Encoder") {
           document.getElementById("encoder-press").hidden = false;
-          document.getElementById("tapAction").value = settings.tapAction || settings.pressAction || "reset";
+          document.getElementById("tapAction").value = settings.tapAction || settings.pressAction || "picker";
           document.getElementById("longPressAction").value = settings.longPressAction || "page.cycle";
           document.getElementById("encSwipeLeft").value = settings.swipeLeftAction || "";
           document.getElementById("encSwipeRight").value = settings.swipeRightAction || "";
+          document.getElementById("functionList").value = settings.functionList || "";
+          document.getElementById("menuTimeout").value = settings.menuTimeout || 5;
         }
         function saveLocal() {
           ws.send(
@@ -191,11 +203,13 @@
                 actionSet: document.getElementById("actionSet").value,
                 actionName: document.getElementById("actionName").value,
                 presetName: document.getElementById("presetName").value,
-                tapAction: document.getElementById("tapAction").value || "reset",
+                tapAction: document.getElementById("tapAction").value || "picker",
                 pressAction: document.getElementById("tapAction").value === "none" ? "none" : "reset",
                 longPressAction: document.getElementById("longPressAction").value || "page.cycle",
                 swipeLeftAction: document.getElementById("encSwipeLeft").value,
                 swipeRightAction: document.getElementById("encSwipeRight").value,
+                functionList: document.getElementById("functionList").value,
+                menuTimeout: Number(document.getElementById("menuTimeout").value) || 5,
               },
             }),
           );
@@ -223,7 +237,7 @@
             }),
           );
         }
-        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction", "encSwipeLeft", "encSwipeRight"].forEach(function (k) {
+        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction", "encSwipeLeft", "encSwipeRight", "functionList", "menuTimeout"].forEach(function (k) {
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });
@@ -242,7 +256,7 @@
             document.getElementById("photoshopPort").value = s.photoshopPort || 19841;
             document.getElementById("lightroomPort").value = s.lightroomPort || 19842;
             document.getElementById("lightroomListenPort").value = s.lightroomListenPort || 19843;
-            document.getElementById("stripLayout").value = s.stripLayout || "classic";
+            document.getElementById("stripLayout").value = s.stripLayout || "picker";
             document.getElementById("stripTextColor").value = s.stripTextColor || "";
             document.getElementById("stripBarFillColor").value = s.stripBarFillColor || "";
             document.getElementById("stripBarBackgroundColor").value = s.stripBarBackgroundColor || "";

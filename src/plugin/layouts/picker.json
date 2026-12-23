@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "picker",
+  "items": [
+    {
+      "key": "background",
+      "type": "pixmap",
+      "rect": [0, 0, 200, 100]
+    },
+    {
+      "key": "icon",
+      "type": "pixmap",
+      "rect": [16, 18, 64, 64],
+      "zOrder": 1
+    },
+    {
+      "key": "value",
+      "type": "text",
+      "rect": [88, 22, 96, 56],
+      "zOrder": 1,
+      "font": { "size": 28, "weight": 600 },
+      "alignment": "center"
+    }
+  ]
+}
