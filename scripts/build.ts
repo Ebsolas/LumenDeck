@@ -145,6 +145,29 @@ function main(): void {
     path.join(profilesDir, "layouts.txt"),
   );
 
+  const appSwitchDir = path.join(BUILD, "app-switching");
+  fs.mkdirSync(appSwitchDir, { recursive: true });
+  const appSwitchProfiles: Array<[string, string]> = [
+    ["n4pro-photoshop-main", "LumenDeck Photoshop.json"],
+    ["n4pro-lightroom-classic-main", "LumenDeck Lightroom.json"],
+    ["n4pro-photoshop-layers", "LumenDeck Photoshop Layers.json"],
+    ["n4pro-lightroom-classic-library", "LumenDeck Lightroom Library.json"],
+  ];
+  for (const [srcName, destName] of appSwitchProfiles) {
+    fs.copyFileSync(
+      path.join(profilesDir, `${srcName}.json`),
+      path.join(appSwitchDir, destName),
+    );
+  }
+  fs.copyFileSync(
+    path.join(ROOT, "src/app-switching/setup-app-switching.ps1"),
+    path.join(appSwitchDir, "setup-app-switching.ps1"),
+  );
+  fs.copyFileSync(
+    path.join(ROOT, "src/app-switching/README.txt"),
+    path.join(appSwitchDir, "README.txt"),
+  );
+
   const uxpSrc = path.join(ROOT, "src/photoshop");
   const uxpDest = path.join(BUILD, "com.lumendeck.photoshop");
   copyDir(uxpSrc, uxpDest);
@@ -172,6 +195,7 @@ function main(): void {
   fs.copyFileSync(path.join(ROOT, "README.md"), path.join(DIST, "README.md"));
   copyDir(path.join(ROOT, "n4-leds"), path.join(DIST, "n4-leds"));
   copyDir(profilesDir, path.join(DIST, "profiles"));
+  copyDir(appSwitchDir, path.join(DIST, "app-switching"));
   copyDir(uxpDest, path.join(DIST, "com.lumendeck.photoshop"));
   copyDir(lrDest, path.join(DIST, "LumenDeck.lrplugin"));
   copyDir(pluginRoot, path.join(DIST, PLUGIN_DIR_NAME));

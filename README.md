@@ -79,10 +79,16 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 6. **Lightroom Classic**
    - File → Plug-in Manager → Add → `LumenDeck.lrplugin` (or unzip `LumenDeck.lrplugin.zip`).
    - The Lua plugin reads `%APPDATA%\LumenDeck\config.json`. Enable the plugin and restart Lightroom if sockets do not connect.
-7. **Profiles**
-   - Connect the N4 Pro, note the device id folder under `%APPDATA%\opendeck\profiles\` (starts with `n4`).
-   - Copy `profiles/n4pro-photoshop-main.json` etc. into that folder. Restart OpenDeck or switch profile.
-   - If import is not offered in the UI, drag actions using the diagrams in `profiles/layouts.txt`.
+7. **Profiles and per-app switching**
+   - Connect the N4 Pro once so OpenDeck creates `%APPDATA%\opendeck\profiles\n4-<serial>\`.
+   - From this ISO, run `app-switching/setup-app-switching.ps1` in Windows PowerShell 5.1 (no admin):
+
+     `powershell.exe -NoProfile -ExecutionPolicy Bypass -File app-switching\setup-app-switching.ps1`
+
+     That copies **LumenDeck Photoshop** and **LumenDeck Lightroom** into every `n4-*` device folder (and optional Layers / Library profiles for manual use), then writes `%APPDATA%\opendeck\applications.json` so OpenDeck 2.14.3 switches profiles from the foreground app. `opendeck_default` is the profile already selected on the device (usually `Default`). `Default.json` is never overwritten. Use `-Force` to replace existing LumenDeck profile files, `-Remove` to drop the app mappings (profile files stay).
+   - Restart OpenDeck or the VM. OpenDeck reads `applications.json` at startup.
+   - Photoshop's Windows app name is the exe **FileDescription**, which includes the year (`Adobe Photoshop 2027` on the current install). The script detects `C:\Program Files\Adobe\Adobe Photoshop*\Photoshop.exe` and also adds the stems `Photoshop` and `Lightroom`. A future Photoshop version may need that key updated; rerun the script after upgrading.
+   - Manual copy still works: `profiles/n4pro-photoshop-main.json` etc. into the `n4-*` folder, or drag actions from `profiles/layouts.txt`.
 8. **Lightroom cloud (desktop)** has no plugin API. Install the Starter Pack (bundled with OpenDeck) and use `n4pro-lightroom-cloud.json`. Shortcuts only work while Lightroom is focused.
 
 ## Configure
@@ -207,6 +213,18 @@ On Windows the plugin starts `bin/ps-com-helper.ps1` with built-in Windows Power
 If Photoshop is quit, the helper reports `not running` and the plugin shows an alert on the key. When Photoshop starts again, the next poll attaches. The helper is restarted with backoff if it exits.
 
 No Photoshop add-on is installed. The UXP panel remains in the ISO for the optional `uxp` fallback.
+
+## Application profile switching (N4 Pro)
+
+OpenDeck 2.14.3 already switches profiles from the foreground app using `%APPDATA%\opendeck\applications.json`. This ISO ships ready mappings in `app-switching/`.
+
+| Foreground app (Windows name) | Profile |
+| --- | --- |
+| `Adobe Photoshop 2027` (FileDescription) and stem `Photoshop` | `LumenDeck Photoshop` |
+| `Adobe Lightroom Classic` and stem `Lightroom` | `LumenDeck Lightroom` |
+| anything else (`opendeck_default`) | the device's current `selected_profile`, usually `Default` |
+
+Run `app-switching/setup-app-switching.ps1` (Windows PowerShell 5.1, no admin), then restart OpenDeck. See Windows install step 7.
 
 ## Packaging on this machine
 
