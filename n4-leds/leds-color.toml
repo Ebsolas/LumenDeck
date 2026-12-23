@@ -1,0 +1,13 @@
+# Copy to %APPDATA%\opendeck-akp05\leds.toml
+# Overrides only the [leds] section of config.toml (no [leds] prefix).
+# One RGB color per knob; brightness is global 0-100.
+
+brightness = 60
+
+[mode.Static]
+colors = [
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 255, 0],
+]

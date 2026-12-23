@@ -162,6 +162,7 @@ function main(): void {
   zipDir(pluginRoot, sdZip);
 
   fs.copyFileSync(path.join(ROOT, "README.md"), path.join(DIST, "README.md"));
+  copyDir(path.join(ROOT, "n4-leds"), path.join(DIST, "n4-leds"));
   copyDir(profilesDir, path.join(DIST, "profiles"));
   copyDir(uxpDest, path.join(DIST, "com.lumendeck.photoshop"));
   copyDir(lrDest, path.join(DIST, "LumenDeck.lrplugin"));

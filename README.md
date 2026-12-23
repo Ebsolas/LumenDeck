@@ -89,6 +89,35 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 - Lightroom **Apply Preset**: set the preset name in the PI.
 - Lightroom knob pages: the **Knob Page** key cycles Tone / Range / Color / Presence. Push a develop knob to reset that slider.
 
+## N4 Pro knob RGB
+
+Knob LEDs are owned by the **opendeck-akp05** device plugin (installed v0.12.0), not by LumenDeck. Copy the examples in `n4-leds/` into `%APPDATA%\opendeck-akp05\` (same folder as that plugin's `config.toml`).
+
+Keys (full `config.toml`):
+
+| Key | Meaning |
+| --- | --- |
+| `bgpic` | `true` tries the experimental full-width touch-strip renderer. Keep this on for N4 Pro layouts that use encoder LCD feedback. |
+| `vibration` | `false` silences key-press vibration on N4 Pro-family firmware. |
+| `[leds] brightness` | Global knob LED brightness, integer **0–100**. **0 is off**. Default is 100 if omitted. |
+| `[leds.mode.Static] colors` | One RGB triple `[r, g, b]` (0–255) **per knob**, up to four knobs. Missing entries repeat the last value. |
+
+v0.12.0 sends LED HID **only** when Static `colors` is set. `brightness = 0` with no Static mode leaves the device's built-in effect running. The off example includes black Static colors so brightness 0 is actually written.
+
+**Changes apply on device reconnect or OpenDeck restart.** The plugin reads `config.toml` once while initializing the deck. Editing the files while OpenDeck is running does not update the knobs until the next connect.
+
+**Turning off:** copy `n4-leds/config-rgb-off.toml` over `config.toml`, or copy `n4-leds/leds-off.toml` as `leds.toml`. Reconnect the deck or restart OpenDeck.
+
+**Per-knob colors:** copy `n4-leds/config-rgb-color.toml` (brightness 60; red / green / blue / yellow). One color per knob. There is **no** per-segment / fill-by-percentage ring: the exposed protocol is one RGB per knob plus one global brightness.
+
+**`leds.toml` override:** optional `leds.toml` next to `config.toml` replaces the entire `[leds]` section. Its schema is the LED table **without** the `[leds]` prefix (`brightness` and `[mode.Static]` at the top level). See `n4-leds/leds-off.toml` and `n4-leds/leds-color.toml`. `bgpic` and `vibration` stay in `config.toml`.
+
+**Installed v0.12.0 has no LED actions.** “Knob LED Color” and “Knob LED Brightness” exist only on newer akp05 main, which is not installed. Those still use the same two HID commands (one color per knob, one global brightness).
+
+**LumenDeck cannot drive the LEDs** without a patch to the device plugin. OpenDeck `sendToPlugin` only goes from a property inspector to its own plugin; device plugins hold the HID handle. LumenDeck has no channel to `SETLB` / `LBLIG`.
+
+**OpenDeck exit:** when OpenDeck shuts down, akp05 sends the device a disconnect/sleep sequence. Firmware then shows **hardcoded red** on all knobs (documented by the device plugin; the plugin does not write red RGB itself).
+
 ## Packaging on this machine
 
 ```bash

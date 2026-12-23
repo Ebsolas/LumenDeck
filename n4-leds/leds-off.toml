@@ -1,0 +1,13 @@
+# Copy to %APPDATA%\opendeck-akp05\leds.toml
+# Overrides only the [leds] section of config.toml (no [leds] prefix).
+# brightness = 0 turns knob LEDs off; Static must be present or no LED HID is sent.
+
+brightness = 0
+
+[mode.Static]
+colors = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+]

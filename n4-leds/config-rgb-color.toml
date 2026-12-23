@@ -1,0 +1,17 @@
+# Copy to %APPDATA%\opendeck-akp05\config.toml
+# Applied on N4 Pro reconnect / OpenDeck restart (opendeck-akp05 v0.12.0).
+# One RGB color per knob; brightness is global 0-100.
+
+bgpic = true
+vibration = false
+
+[leds]
+brightness = 60
+
+[leds.mode.Static]
+colors = [
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 255, 0],
+]

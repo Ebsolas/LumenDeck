@@ -1,0 +1,17 @@
+# Copy to %APPDATA%\opendeck-akp05\config.toml
+# Applied on N4 Pro reconnect / OpenDeck restart (opendeck-akp05 v0.12.0).
+# brightness = 0 turns knob LEDs off; Static must be present or no LED HID is sent.
+
+bgpic = true
+vibration = false
+
+[leds]
+brightness = 0
+
+[leds.mode.Static]
+colors = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+]
