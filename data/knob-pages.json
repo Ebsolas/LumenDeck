@@ -1,0 +1,24 @@
+{
+  "pages": [
+    {
+      "id": "tone",
+      "label": "Tone",
+      "slots": ["exposure", "contrast", "highlights", "shadows"]
+    },
+    {
+      "id": "range",
+      "label": "Range",
+      "slots": ["whites", "blacks", "texture", "clarity"]
+    },
+    {
+      "id": "color",
+      "label": "Color",
+      "slots": ["temperature", "tint", "vibrance", "saturation"]
+    },
+    {
+      "id": "presence",
+      "label": "Presence",
+      "slots": ["dehaze", "texture", "clarity", "saturation"]
+    }
+  ]
+}

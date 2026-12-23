@@ -1,0 +1,174 @@
+{
+  "disclaimer": "Adobe helpx returned HTTP 403 on 2026-12-23. Tokens below are from commonly published Lightroom desktop (cloud) shortcut maps and are UNVERIFIED against Adobe's live documentation. They only work while the Lightroom window is focused.",
+  "verified": false,
+  "keys": [
+    {
+      "id": "rating0",
+      "label": "Rate 0",
+      "down": "[k(uni('0'))]",
+      "uncertain": true
+    },
+    {
+      "id": "rating1",
+      "label": "Rate 1",
+      "down": "[k(uni('1'))]",
+      "uncertain": true
+    },
+    {
+      "id": "rating2",
+      "label": "Rate 2",
+      "down": "[k(uni('2'))]",
+      "uncertain": true
+    },
+    {
+      "id": "rating3",
+      "label": "Rate 3",
+      "down": "[k(uni('3'))]",
+      "uncertain": true
+    },
+    {
+      "id": "rating4",
+      "label": "Rate 4",
+      "down": "[k(uni('4'))]",
+      "uncertain": true
+    },
+    {
+      "id": "rating5",
+      "label": "Rate 5",
+      "down": "[k(uni('5'))]",
+      "uncertain": true
+    },
+    {
+      "id": "pick",
+      "label": "Pick",
+      "down": "[k(p)]",
+      "uncertain": true
+    },
+    {
+      "id": "reject",
+      "label": "Reject",
+      "down": "[k(x)]",
+      "uncertain": true
+    },
+    {
+      "id": "unflag",
+      "label": "Unflag",
+      "down": "[k(u)]",
+      "uncertain": true
+    },
+    {
+      "id": "next",
+      "label": "Next",
+      "down": "[k(right)]",
+      "uncertain": false
+    },
+    {
+      "id": "prev",
+      "label": "Previous",
+      "down": "[k(left)]",
+      "uncertain": false
+    },
+    {
+      "id": "grid",
+      "label": "Grid",
+      "down": "[k(g)]",
+      "uncertain": true
+    },
+    {
+      "id": "loupe",
+      "label": "Loupe",
+      "down": "[k(e)]",
+      "uncertain": true
+    },
+    {
+      "id": "info",
+      "label": "Info overlay",
+      "down": "[k(i)]",
+      "uncertain": true
+    },
+    {
+      "id": "zoom",
+      "label": "Zoom toggle",
+      "down": "[k(z)]",
+      "uncertain": true
+    },
+    {
+      "id": "undo",
+      "label": "Undo",
+      "down": "[k(ctrl,p),k(z),k(ctrl,r)]",
+      "uncertain": false
+    },
+    {
+      "id": "redo",
+      "label": "Redo",
+      "down": "[k(ctrl,p),k(shift,p),k(z),k(shift,r),k(ctrl,r)]",
+      "uncertain": true
+    },
+    {
+      "id": "copy",
+      "label": "Copy settings",
+      "down": "[k(ctrl,p),k(shift,p),k(c),k(shift,r),k(ctrl,r)]",
+      "uncertain": true
+    },
+    {
+      "id": "paste",
+      "label": "Paste settings",
+      "down": "[k(ctrl,p),k(shift,p),k(v),k(shift,r),k(ctrl,r)]",
+      "uncertain": true
+    },
+    {
+      "id": "auto",
+      "label": "Auto",
+      "down": "[k(ctrl,p),k(u),k(ctrl,r)]",
+      "uncertain": true
+    },
+    {
+      "id": "reset",
+      "label": "Reset",
+      "down": "[k(ctrl,p),k(shift,p),k(r),k(shift,r),k(ctrl,r)]",
+      "uncertain": true
+    },
+    {
+      "id": "crop",
+      "label": "Crop",
+      "down": "[k(r)]",
+      "uncertain": true
+    },
+    {
+      "id": "beforeAfter",
+      "label": "Before/After",
+      "down": "[k(uni('\\\\'))]",
+      "uncertain": true
+    }
+  ],
+  "dials": [
+    {
+      "id": "exposure",
+      "label": "Exposure",
+      "clockwise": "[k(uni('.'))]",
+      "anticlockwise": "[k(uni(','))]",
+      "uncertain": true
+    },
+    {
+      "id": "temp",
+      "label": "Temp",
+      "clockwise": "[k(uni(']'))]",
+      "anticlockwise": "[k(uni('['))]",
+      "uncertain": true
+    },
+    {
+      "id": "tint",
+      "label": "Tint",
+      "clockwise": "[k(shift,p),k(uni(']')),k(shift,r)]",
+      "anticlockwise": "[k(shift,p),k(uni('[')),k(shift,r)]",
+      "uncertain": true
+    },
+    {
+      "id": "zoom",
+      "label": "Zoom",
+      "clockwise": "[k(ctrl,p),k(uni('=')),k(ctrl,r)]",
+      "anticlockwise": "[k(ctrl,p),k(uni('-')),k(ctrl,r)]",
+      "uncertain": true
+    }
+  ]
+}

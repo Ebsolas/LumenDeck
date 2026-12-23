@@ -1,0 +1,19 @@
+{
+  "photoshopPort": 19841,
+  "lightroomPort": 19842,
+  "lightroomListenPort": 19843,
+  "pluginId": "com.lumendeck.adobe.sdPlugin",
+  "pluginName": "LumenDeck",
+  "version": "1.0.0",
+  "n4pro": {
+    "namespace": "n4",
+    "rows": 2,
+    "columns": 5,
+    "encoders": 4,
+    "touchpoints": 0,
+    "infobars": 0,
+    "keySize": 112,
+    "stripWidth": 800,
+    "stripHeight": 130
+  }
+}

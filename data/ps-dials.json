@@ -1,0 +1,56 @@
+{
+  "brushSize": {
+    "id": "brushSize",
+    "label": "Size",
+    "min": 1,
+    "max": 5000,
+    "step": 1,
+    "reset": 20,
+    "decimals": 0
+  },
+  "brushHardness": {
+    "id": "brushHardness",
+    "label": "Hardness",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "reset": 100,
+    "decimals": 0
+  },
+  "opacity": {
+    "id": "opacity",
+    "label": "Opacity",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "reset": 100,
+    "decimals": 0
+  },
+  "flow": {
+    "id": "flow",
+    "label": "Flow",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "reset": 100,
+    "decimals": 0
+  },
+  "zoom": {
+    "id": "zoom",
+    "label": "Zoom",
+    "min": 1,
+    "max": 3200,
+    "step": 1,
+    "reset": 100,
+    "decimals": 0
+  },
+  "history": {
+    "id": "history",
+    "label": "History",
+    "min": -10000,
+    "max": 10000,
+    "step": 1,
+    "reset": 0,
+    "decimals": 0
+  }
+}
