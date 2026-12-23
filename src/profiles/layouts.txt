@@ -1,0 +1,65 @@
+LumenDeck N4 Pro layouts
+========================
+
+Device: VSDInside N4 Pro (OpenDeck namespace "n4")
+Keys: 2 rows x 5 columns (112px), left-to-right, top-to-bottom, positions 0-9
+Knobs: 4 encoders, left-to-right, positions 0-3
+Touch strip: 800x130 encoder feedback display (not an Infobar action host)
+
+Copy the matching JSON into:
+  %APPDATA%\opendeck\profiles\<deviceId>\
+Device id starts with "n4". Open OpenDeck with the pad connected to see the folder name.
+
+------------------------------------------------------------------------------
+Photoshop — Main  (n4pro-photoshop-main.json)
+------------------------------------------------------------------------------
+Keys:
+  [ Brush | Eraser | Clone | Heal | Undo ]
+  [ Redo  | NewLy  | Mask  | FlipH| Action]
+
+Knobs:  Size | Hardness | Opacity | Zoom
+  Push a knob to reset that value.
+
+------------------------------------------------------------------------------
+Photoshop — Layers  (n4pro-photoshop-layers.json)
+------------------------------------------------------------------------------
+Keys:
+  [ Dup | MergeDn | MergeVis | InvMask | Curves ]
+  [ Lvl | HueSat  | Blend    | Crop    | Move   ]
+
+Knobs:  Flow | History | Rotate view | Size
+
+------------------------------------------------------------------------------
+Lightroom Classic — Main  (n4pro-lightroom-classic-main.json)
+------------------------------------------------------------------------------
+Keys:
+  [ Prev | Next | Pick | Reject | *1 ]
+  [ *3   | *5   | B/A  | Auto   | Page]
+
+Knobs (page-relative; Page key cycles Tone / Range / Color / Presence):
+  Tone:     Exposure | Contrast | Highlights | Shadows
+  Range:    Whites   | Blacks   | Texture    | Clarity
+  Color:    Temp     | Tint     | Vibrance   | Saturation
+  Presence: Dehaze   | Texture  | Clarity    | Saturation
+  Push a knob to reset that slider.
+
+------------------------------------------------------------------------------
+Lightroom Classic — Library  (n4pro-lightroom-classic-library.json)
+------------------------------------------------------------------------------
+Keys:
+  [ *0 | *2 | *4 | Unflag | Copy ]
+  [ Pst| Rst| Crp| Library| Preset]
+
+Knobs: same page-relative develop knobs as Main.
+
+------------------------------------------------------------------------------
+Lightroom cloud (desktop)  (n4pro-lightroom-cloud.json)
+------------------------------------------------------------------------------
+Uses OpenDeck Starter Pack "Simulate Input". The Lightroom window must be focused.
+Several shortcuts are UNVERIFIED (Adobe helpx returned HTTP 403).
+
+Keys:
+  [ Prev | Next | Pick | Reject | *1 ]
+  [ *3   | *5   | Undo | Grid   | Loupe]
+
+Knobs (keyboard fallbacks, unverified): Exposure ./, Temp [] , Tint Shift+[], Zoom Ctrl +/-

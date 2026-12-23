@@ -1,0 +1,221 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as os from "node:os";
+import { spawnSync } from "node:child_process";
+import process from "node:process";
+import { createHash } from "node:crypto";
+import { writePluginAssets } from "./generate_icons.ts";
+import { buildManifest } from "../src/plugin/manifest.ts";
+import { PROFILES } from "../src/profiles/build.ts";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const BUILD = path.join(ROOT, "build");
+const DIST = path.join(ROOT, "dist");
+const PLUGIN_DIR_NAME = "com.lumendeck.adobe.sdPlugin";
+
+function copyDir(src: string, dest: string): void {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, ent.name);
+    const d = path.join(dest, ent.name);
+    if (ent.isDirectory()) copyDir(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+function zipDir(srcDir: string, zipPath: string, innerName?: string): void {
+  const parent = path.dirname(srcDir);
+  const base = innerName ?? path.basename(srcDir);
+  const tmpParent = parent;
+  if (innerName && innerName !== path.basename(srcDir)) {
+    // zip contents under a renamed folder
+  }
+  void tmpParent;
+  const r = spawnSync("zip", ["-r", "-q", zipPath, base], { cwd: parent });
+  if (r.status !== 0) {
+    const r2 = spawnSync("bsdtar", ["-a", "-cf", zipPath, base], {
+      cwd: parent,
+    });
+    if (r2.status !== 0) throw new Error("zip failed");
+  }
+}
+
+function sha256(file: string): string {
+  const h = createHash("sha256");
+  h.update(fs.readFileSync(file));
+  return h.digest("hex");
+}
+
+function main(): void {
+  fs.rmSync(BUILD, { recursive: true, force: true });
+  fs.rmSync(DIST, { recursive: true, force: true });
+  fs.mkdirSync(path.join(BUILD, PLUGIN_DIR_NAME), { recursive: true });
+  fs.mkdirSync(DIST, { recursive: true });
+
+  const pluginRoot = path.join(BUILD, PLUGIN_DIR_NAME);
+  writePluginAssets(pluginRoot);
+  fs.mkdirSync(path.join(pluginRoot, "pi"), { recursive: true });
+  fs.copyFileSync(
+    path.join(ROOT, "src/plugin/pi/index.html"),
+    path.join(pluginRoot, "pi/index.html"),
+  );
+  fs.mkdirSync(path.join(pluginRoot, "bin"), { recursive: true });
+
+  const bundle = spawnSync("deno", [
+    "run",
+    "-A",
+    "npm:esbuild@0.25.0",
+    path.join(ROOT, "src/plugin/main.ts"),
+    "--bundle",
+    "--platform=node",
+    "--format=cjs",
+    "--target=node20",
+    `--outfile=${path.join(pluginRoot, "bin/plugin.cjs")}`,
+  ], { cwd: ROOT, encoding: "utf8" });
+  if (bundle.status !== 0) {
+    process.stderr.write(bundle.stderr || bundle.stdout || "esbuild failed\n");
+    throw new Error("bundle failed");
+  }
+
+  let codePathWin: string | undefined;
+  const winOut = path.join(pluginRoot, "bin/lumendeck.exe");
+  const compileWin = spawnSync("deno", [
+    "compile",
+    "-A",
+    "--no-check",
+    "--target",
+    "x86_64-pc-windows-msvc",
+    "--no-terminal",
+    "-o",
+    winOut,
+    path.join(ROOT, "src/plugin/main.ts"),
+  ], { cwd: ROOT, encoding: "utf8" });
+  if (compileWin.status === 0 && fs.existsSync(winOut)) {
+    const hdr = fs.readFileSync(winOut).subarray(0, 2).toString("ascii");
+    if (hdr === "MZ") codePathWin = "bin/lumendeck.exe";
+  }
+
+  const linuxOut = path.join(BUILD, "lumendeck-linux");
+  const compileLin = spawnSync("deno", [
+    "compile",
+    "-A",
+    "--no-check",
+    "-o",
+    linuxOut,
+    path.join(ROOT, "src/plugin/main.ts"),
+  ], { cwd: ROOT, encoding: "utf8" });
+  if (compileLin.status === 0 && fs.existsSync(linuxOut)) {
+    const magic = fs.readFileSync(linuxOut).subarray(0, 4);
+    if (magic[0] !== 0x7f || magic.toString("ascii", 1, 4) !== "ELF") {
+      throw new Error("linux compile did not produce an ELF binary");
+    }
+    const smoke = spawnSync(linuxOut, [], { encoding: "utf8", timeout: 8000 });
+    const text = `${smoke.stderr || ""}${smoke.stdout || ""}`;
+    if (!text.includes("missing -port")) {
+      process.stderr.write(`linux exe smoke unexpected:\n${text}\n`);
+      throw new Error("linux exe argv smoke failed");
+    }
+  }
+
+  const manifest = buildManifest({ codePath: "bin/plugin.cjs", codePathWin });
+  fs.writeFileSync(
+    path.join(pluginRoot, "manifest.json"),
+    JSON.stringify(manifest, null, 2) + "\n",
+  );
+
+  const profilesDir = path.join(BUILD, "profiles");
+  fs.mkdirSync(profilesDir, { recursive: true });
+  for (const [name, build] of Object.entries(PROFILES)) {
+    fs.writeFileSync(
+      path.join(profilesDir, `${name}.json`),
+      JSON.stringify(build(), null, 2) + "\n",
+    );
+  }
+  fs.copyFileSync(
+    path.join(ROOT, "src/profiles/layouts.txt"),
+    path.join(profilesDir, "layouts.txt"),
+  );
+
+  const uxpSrc = path.join(ROOT, "src/photoshop");
+  const uxpDest = path.join(BUILD, "com.lumendeck.photoshop");
+  copyDir(uxpSrc, uxpDest);
+  const ccx = path.join(DIST, "com.lumendeck.photoshop.ccx");
+  {
+    const r = spawnSync("zip", ["-r", "-q", ccx, "."], { cwd: uxpDest });
+    if (r.status !== 0) {
+      const r2 = spawnSync("bsdtar", ["-a", "-cf", ccx, "-C", uxpDest, "."], {
+        cwd: ROOT,
+      });
+      if (r2.status !== 0) throw new Error("ccx zip failed");
+    }
+  }
+
+  const lrSrc = path.join(ROOT, "src/lightroom/LumenDeck.lrplugin");
+  const lrDest = path.join(BUILD, "LumenDeck.lrplugin");
+  copyDir(lrSrc, lrDest);
+  const lrZip = path.join(DIST, "LumenDeck.lrplugin.zip");
+  zipDir(lrDest, lrZip);
+
+  const sdZip = path.join(DIST, "com.lumendeck.adobe.sdPlugin.zip");
+  zipDir(pluginRoot, sdZip);
+
+  fs.copyFileSync(path.join(ROOT, "README.md"), path.join(DIST, "README.md"));
+  copyDir(profilesDir, path.join(DIST, "profiles"));
+  copyDir(uxpDest, path.join(DIST, "com.lumendeck.photoshop"));
+  copyDir(lrDest, path.join(DIST, "LumenDeck.lrplugin"));
+  copyDir(pluginRoot, path.join(DIST, PLUGIN_DIR_NAME));
+
+  const sums: string[] = [];
+  function walk(dir: string): void {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.name !== "SHA256SUMS") {
+        const rel = path.relative(DIST, p).replaceAll("\\", "/");
+        sums.push(`${sha256(p)}  ${rel}`);
+      }
+    }
+  }
+  walk(DIST);
+  sums.sort();
+  fs.writeFileSync(path.join(DIST, "SHA256SUMS"), sums.join("\n") + "\n");
+
+  const destRoot = "<local-path>";
+  fs.mkdirSync(destRoot, { recursive: true });
+  copyDir(DIST, destRoot);
+
+  const iso = path.join(destRoot, "deck-adobe.iso");
+  const isoR = spawnSync("xorriso", [
+    "-as",
+    "mkisofs",
+    "-R",
+    "-J",
+    "-V",
+    "DECK_ADOBE",
+    "-o",
+    iso,
+    DIST,
+  ], { encoding: "utf8" });
+  if (isoR.status !== 0) {
+    process.stderr.write(isoR.stderr || "xorriso failed\n");
+    throw new Error("xorriso failed");
+  }
+  const listing = spawnSync("xorriso", ["-indev", iso, "-ls", "/"], {
+    encoding: "utf8",
+  });
+  fs.writeFileSync(
+    path.join(BUILD, "iso-listing.txt"),
+    listing.stdout || listing.stderr || "",
+  );
+  const isoHash = sha256(iso);
+  fs.appendFileSync(
+    path.join(destRoot, "SHA256SUMS"),
+    `${isoHash}  deck-adobe.iso\n`,
+  );
+
+  process.stdout.write(`build complete: ${DIST}\n`);
+  void os;
+}
+
+main();
