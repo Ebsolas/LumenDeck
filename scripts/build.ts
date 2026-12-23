@@ -4,7 +4,7 @@ import * as os from "node:os";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { createHash } from "node:crypto";
-import { writePluginAssets } from "./generate_icons.ts";
+import { writePluginAssets, writeUxpIcon } from "./generate_icons.ts";
 import { buildManifest } from "../src/plugin/manifest.ts";
 import { PROFILES } from "../src/profiles/build.ts";
 import { fileURLToPath } from "node:url";
@@ -140,6 +140,7 @@ function main(): void {
   const uxpSrc = path.join(ROOT, "src/photoshop");
   const uxpDest = path.join(BUILD, "com.lumendeck.photoshop");
   copyDir(uxpSrc, uxpDest);
+  writeUxpIcon(path.join(uxpDest, "icons"));
   const ccx = path.join(DIST, "com.lumendeck.photoshop.ccx");
   {
     const r = spawnSync("zip", ["-r", "-q", ccx, "."], { cwd: uxpDest });

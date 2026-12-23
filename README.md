@@ -12,7 +12,8 @@ Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 - Command mapping for every catalog feature
 - Slider/dial clamping and Lightroom knob pages
 - Lua modules under luajit with a stubbed `Lr*` API
-- Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip against a fake OpenDeck WebSocket
+- Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (`showOk`, no `showAlert`) against a fake OpenDeck WebSocket
+- Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
 - Profile JSON shape against OpenDeck 2.14.3 disk schema
 - Generated PNG icons, packaged zip/ccx/iso (host build)
 
@@ -37,7 +38,7 @@ All listeners bind **127.0.0.1 only**. Clients must send a per-install token as 
 Config (created on first plugin start):
 
 - Windows: `%APPDATA%\LumenDeck\config.json`
-- A copy `pairing.json` is also written into the plugin folder when it is writable.
+- A copy `pairing.json` is written next to `config.json`. Another copy is written into the installed `*.sdPlugin` folder (OpenDeck cwd). Tests do not write `pairing.json` into the git repo.
 
 ```json
 {
@@ -63,9 +64,12 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`.
 4. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\` exists. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
 5. **Photoshop UXP**
-   - Folder load: Adobe UXP Developer Tool → Add plugin → `com.lumendeck.photoshop/` (manifest v5).
+   - Folder load: Adobe UXP Developer Tool → Add plugin → `com.lumendeck.photoshop/` (manifest v5) → Load.
    - Or rename/install `com.lumendeck.photoshop.ccx` (zip with `manifest.json` at the root). Offline `.ccx` sideload still needs the UXP toolchain or Creative Cloud depending on your PS version.
-   - Put a `pairing.json` with the same token in the plugin data folder, or copy `%APPDATA%\LumenDeck\config.json`.
+   - **Open the LumenDeck panel** so the bridge starts: Photoshop **Plugins → LumenDeck** (or Window → Plugins → LumenDeck, depending on your PS version). A command-only plugin does not run until you invoke a command; this build uses a panel entrypoint that connects when the panel loads.
+   - Paste the pairing token from the OpenDeck property inspector (or `%APPDATA%\LumenDeck\config.json`) into the panel field and click **Save & Connect**. The token is stored in the plugin data folder as `pairing.json` and in `localStorage`.
+   - Status should read **Connected**. Use **Plugins → LumenDeck: Reconnect** or the panel Reconnect button if the deck plugin restarts.
+   - Optional: the data folder is Photoshop's UXP plugin data directory (`storage.localFileSystem.getDataFolder()`). On Windows you can also paste a `pairing.json` there; opening the panel and using the token field is the supported path.
 6. **Lightroom Classic**
    - File → Plug-in Manager → Add → `LumenDeck.lrplugin` (or unzip `LumenDeck.lrplugin.zip`).
    - The Lua plugin reads `%APPDATA%\LumenDeck\config.json`. Enable the plugin and restart Lightroom if sockets do not connect.
@@ -77,8 +81,10 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
 ## Configure
 
-- Ports and token: OpenDeck property inspector on any LumenDeck action, or edit `config.json` then restart the plugin and the Adobe bridges.
+- Ports and token: OpenDeck property inspector on any LumenDeck action. Changing `photoshopPort`, `lightroomPort`, or `lightroomListenPort` **restarts the bridge listeners immediately**. The PI will not show a new port while the old one is still bound.
+- You can also edit `config.json` and restart the OpenDeck plugin.
 - The Photoshop UXP manifest allows `ws://127.0.0.1:19841` and `ws://localhost:19841` only. Changing the Photoshop port also requires editing `manifest.json` `requiredPermissions.network.domains`.
+- Packaged OpenDeck plugin: `CodePathWin` = `bin/lumendeck.exe`, `CodePath` = `bin/plugin.cjs`.
 - Photoshop **Run Action**: set action set + action name in the PI.
 - Lightroom **Apply Preset**: set the preset name in the PI.
 - Lightroom knob pages: the **Knob Page** key cycles Tone / Range / Color / Presence. Push a develop knob to reset that slider.

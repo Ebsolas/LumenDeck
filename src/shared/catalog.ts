@@ -28,7 +28,7 @@ export const PS_TOOLS: Record<string, string> = {
   brush: "paintbrushTool",
   eraser: "eraserTool",
   cloneStamp: "cloneStampTool",
-  healingBrush: "spotHealingBrushTool",
+  healingBrush: "healingBrushTool",
   lasso: "lassoTool",
   move: "moveTool",
   crop: "cropTool",

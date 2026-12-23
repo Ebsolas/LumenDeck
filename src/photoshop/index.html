@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LumenDeck</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        font-size: 13px;
+        color: #eee;
+        background: #2b2b2b;
+        margin: 0;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      label {
+        display: block;
+        margin: 8px 0 4px;
+        color: #ccc;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        background: #1b1b1b;
+        color: #eee;
+        border: 1px solid #555;
+        padding: 6px;
+      }
+      button {
+        margin: 8px 8px 0 0;
+        padding: 6px 10px;
+      }
+      .hint {
+        color: #aaa;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+      #status {
+        margin-top: 10px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>LumenDeck</h1>
+    <p class="hint">
+      Open this panel after loading the plugin (Plugins &gt; LumenDeck).
+      Paste the pairing token from the OpenDeck property inspector or
+      %APPDATA%\LumenDeck\config.json, then Save &amp; Connect. The bridge
+      starts when the panel loads.
+    </p>
+    <label for="token">Pairing token</label>
+    <input id="token" spellcheck="false" autocomplete="off" />
+    <div>
+      <button id="save" type="button">Save &amp; Connect</button>
+      <button id="reconnect" type="button">Reconnect</button>
+    </div>
+    <p id="status">Starting…</p>
+    <script src="index.js"></script>
+  </body>
+</html>

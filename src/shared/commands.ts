@@ -299,8 +299,8 @@ export function dispatchLightroom(
         state.beforeAfter = !state.beforeAfter;
         return okLr(state);
       case "lr.autoTone":
-        state.values.exposure = 0.25;
-        state.values.contrast = 10;
+        // Real Lightroom reads sliders back after AutoTone. This host
+        // dispatcher has no develop module, so leave current values.
         return okLr(state);
       case "lr.reset":
         for (const [id, spec] of Object.entries(yieldSliders())) {

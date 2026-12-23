@@ -1,20 +1,42 @@
 /* LumenDeck Photoshop UXP bridge. Runs under Photoshop UXP (Chromium). */
 const { app, action, core } = require("photoshop");
-const { storage } = require("uxp");
+const { storage, entrypoints } = require("uxp");
+const desc = require("./descriptors.js");
 
 const DEFAULT_PORT = 19841;
 const DEFAULT_URL = "ws://127.0.0.1:19841";
+const TOKEN_KEY = "lumendeck.token";
+
 let token = "";
 let socket = null;
 let reconnectTimer = null;
 let closed = false;
 let lastState = {};
+let started = false;
+let uiBound = false;
 
 function log(msg) {
   console.log("[LumenDeck] " + msg);
 }
 
+function setStatus(text) {
+  try {
+    const el = document.getElementById("status");
+    if (el) el.textContent = text;
+  } catch (_) {
+    /* panel DOM not ready */
+  }
+}
+
 async function loadPairing() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const t = localStorage.getItem(TOKEN_KEY);
+      if (t) token = t;
+    }
+  } catch (_) {
+    /* localStorage may be unavailable */
+  }
   try {
     const dataFolder = await storage.localFileSystem.getDataFolder();
     const file = await dataFolder.getEntry("pairing.json");
@@ -23,9 +45,39 @@ async function loadPairing() {
     if (cfg.token) token = cfg.token;
     if (cfg.photoshopPort) return "ws://127.0.0.1:" + cfg.photoshopPort;
   } catch (_) {
-    /* user copies token into plugin data or we wait for settings */
+    /* token comes from the panel field or pairing.json */
+  }
+  try {
+    const input = document.getElementById("token");
+    if (input && input.value) token = String(input.value).trim();
+  } catch (_) {
+    /* no panel */
   }
   return DEFAULT_URL;
+}
+
+async function saveToken(next) {
+  token = String(next || "").trim();
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(TOKEN_KEY, token);
+    }
+  } catch (_) {
+    /* ignore */
+  }
+  try {
+    const dataFolder = await storage.localFileSystem.getDataFolder();
+    const file = await dataFolder.createFile("pairing.json", {
+      overwrite: true,
+    });
+    await file.write(JSON.stringify({
+      token: token,
+      photoshopPort: DEFAULT_PORT,
+      host: "127.0.0.1",
+    }));
+  } catch (_) {
+    /* data folder write is best-effort */
+  }
 }
 
 function connect(url) {
@@ -33,10 +85,12 @@ function connect(url) {
   try {
     socket = new WebSocket(url);
   } catch (err) {
+    setStatus("Connect failed; retrying");
     schedule(url);
     return;
   }
   socket.onopen = function () {
+    setStatus(token ? "Authenticating…" : "Connected, no token yet");
     socket.send(
       JSON.stringify({ v: 1, type: "auth", token: token, app: "photoshop" }),
     );
@@ -50,11 +104,13 @@ function connect(url) {
     }
     if (msg.type === "auth_ok") {
       log("authenticated");
+      setStatus("Connected");
       pushState();
       return;
     }
     if (msg.type === "auth_error") {
       log("auth failed: " + msg.error);
+      setStatus("Auth failed: " + (msg.error || "unauthorized"));
       socket.close();
       return;
     }
@@ -66,6 +122,7 @@ function connect(url) {
   };
   socket.onclose = function () {
     socket = null;
+    setStatus("Disconnected; retrying");
     schedule(url);
   };
   socket.onerror = function () {
@@ -111,52 +168,17 @@ async function execute(fn) {
   return core.executeAsModal(fn, { commandName: "LumenDeck" });
 }
 
-const TOOLS = {
-  brush: "paintbrushTool",
-  eraser: "eraserTool",
-  cloneStamp: "cloneStampTool",
-  healingBrush: "spotHealingBrushTool",
-  lasso: "lassoTool",
-  move: "moveTool",
-  crop: "cropTool",
-};
-
-const ADJUST = {
-  curves: "curvesClassEvent",
-  levels: "levelsClassEvent",
-  hueSaturation: "hueSaturation",
-};
-
 async function handleCmd(msg) {
   const cmd = msg.cmd;
   const p = msg.params || {};
   try {
     await execute(async () => {
+      const built = desc.commandDescriptors(cmd, p);
+      if (built) {
+        await action.batchPlay(built, {});
+        return;
+      }
       switch (cmd) {
-        case "ps.undo":
-          await action.batchPlay([{ _obj: "undo" }], {});
-          break;
-        case "ps.redo":
-          await action.batchPlay([{ _obj: "redo" }], {});
-          break;
-        case "ps.history.step": {
-          const ticks = Number(p.ticks || 0);
-          const obj = ticks < 0 ? "previous" : "next";
-          const n = Math.abs(ticks) || 1;
-          for (let i = 0; i < n; i++) {
-            await action.batchPlay([{ _obj: obj }], {});
-          }
-          break;
-        }
-        case "ps.tool.set": {
-          const id = TOOLS[p.tool];
-          if (!id) throw new Error("unknown tool");
-          await action.batchPlay(
-            [{ _obj: "select", _target: [{ _ref: id }] }],
-            {},
-          );
-          break;
-        }
         case "ps.brush.size.adjust":
         case "ps.brush.size.set":
         case "ps.brush.hardness.adjust":
@@ -169,96 +191,10 @@ async function handleCmd(msg) {
           break;
         case "ps.zoom.adjust":
         case "ps.zoom.set":
-          await action.batchPlay(
-            [{
-              _obj: ticksToZoom(cmd, p),
-              _target: [{
-                _ref: "document",
-                _enum: "ordinal",
-                _value: "targetEnum",
-              }],
-            }],
-            {},
-          );
+          await action.batchPlay(desc.zoomDescriptors(cmd, p), {});
           break;
-        case "ps.layer.new":
-          await action.batchPlay([{
-            _obj: "make",
-            _target: [{ _ref: "layer" }],
-          }], {});
-          break;
-        case "ps.layer.duplicate":
-          await action.batchPlay([{
-            _obj: "duplicate",
-            _target: [{
-              _ref: "layer",
-              _enum: "ordinal",
-              _value: "targetEnum",
-            }],
-          }], {});
-          break;
-        case "ps.layer.mergeDown":
-          await action.batchPlay([{ _obj: "mergeLayersNew" }], {});
-          break;
-        case "ps.layer.mergeVisible":
-          await action.batchPlay([{ _obj: "mergeVisible" }], {});
-          break;
-        case "ps.layer.addMask":
-          await action.batchPlay([{
-            _obj: "make",
-            new: { _class: "channel" },
-            at: { _ref: "channel", _enum: "channel", _value: "mask" },
-          }], {});
-          break;
-        case "ps.layer.invertMask":
-          await action.batchPlay([{ _obj: "invert" }], {});
-          break;
-        case "ps.adjustment.add": {
-          const kind = ADJUST[p.kind];
-          if (!kind) throw new Error("unknown adjustment");
-          await action.batchPlay([{
-            _obj: "make",
-            _target: [{ _ref: "adjustmentLayer" }],
-            using: { _obj: kind },
-          }], {});
-          break;
-        }
         case "ps.blendMode.cycle":
           await cycleBlend(Number(p.delta || 1));
-          break;
-        case "ps.canvas.flip":
-          await action.batchPlay(
-            [{
-              _obj: p.axis === "vertical" ? "flip" : "flip",
-              axis: {
-                _enum: "orientation",
-                _value: p.axis === "vertical" ? "vertical" : "horizontal",
-              },
-            }],
-            {},
-          );
-          break;
-        case "ps.view.rotate":
-          await action.batchPlay(
-            [{
-              _obj: "rotate",
-              _target: [{ _ref: "view" }],
-              angle: { _unit: "angleUnit", _value: Number(p.delta || 15) },
-            }],
-            {},
-          );
-          break;
-        case "ps.action.run":
-          await action.batchPlay(
-            [{
-              _obj: "play",
-              _target: [{ _ref: "action", _name: String(p.name) }, {
-                _ref: "actionSet",
-                _name: String(p.set || "Default Actions"),
-              }],
-            }],
-            {},
-          );
           break;
         default:
           throw new Error("unknown command " + cmd);
@@ -275,11 +211,6 @@ async function handleCmd(msg) {
       String(err && err.message ? err.message : err),
     );
   }
-}
-
-function ticksToZoom(cmd, p) {
-  if (cmd === "ps.zoom.set") return "zoom";
-  return Number(p.ticks || 0) >= 0 ? "zoomIn" : "zoomOut";
 }
 
 async function applyBrush(cmd, p) {
@@ -313,29 +244,7 @@ async function applyBrush(cmd, p) {
       100,
     );
   }
-  await action.batchPlay(
-    [
-      {
-        _obj: "set",
-        _target: [{ _ref: "property", _property: "currentToolOptions" }, {
-          _ref: "application",
-          _enum: "ordinal",
-          _value: "targetEnum",
-        }],
-        to: {
-          _obj: "currentToolOptions",
-          brush: {
-            _obj: "computedBrush",
-            diameter: { _unit: "pixelsUnit", _value: size },
-            hardness: { _unit: "percentUnit", _value: hard },
-          },
-          opacity: op,
-          flow: flow,
-        },
-      },
-    ],
-    {},
-  );
+  await action.batchPlay([desc.brushDescriptor(size, hard, op, flow)], {});
 }
 
 function clamp(v, min, max) {
@@ -371,16 +280,7 @@ async function cycleBlend(delta) {
   let i = BLENDS.indexOf(st.blendMode || "normal");
   if (i < 0) i = 0;
   const next = BLENDS[(i + delta + BLENDS.length * 8) % BLENDS.length];
-  await action.batchPlay(
-    [
-      {
-        _obj: "set",
-        _target: [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }],
-        to: { _obj: "layer", mode: { _enum: "blendMode", _value: next } },
-      },
-    ],
-    {},
-  );
+  await action.batchPlay([desc.blendDescriptor(next)], {});
 }
 
 async function collectState() {
@@ -394,13 +294,7 @@ async function collectState() {
     layerName = "",
     blendMode = "normal";
   try {
-    const r = await action.batchPlay(
-      [{
-        _obj: "get",
-        _target: [{ _property: "currentToolOptions" }, { _ref: "application" }],
-      }],
-      {},
-    );
+    const r = await action.batchPlay([desc.getToolOptionsDescriptor()], {});
     const opt = r && r[0] ? r[0] : {};
     const brush = opt.brush || {};
     if (brush.diameter && brush.diameter._value) {
@@ -448,23 +342,87 @@ async function pushState() {
   }
 }
 
-async function pluginMain() {
+async function startBridge(force) {
+  closed = false;
+  if (started && !force) return;
+  if (force && socket) {
+    try {
+      socket.close();
+    } catch (_) {
+      /* ignore */
+    }
+    socket = null;
+  }
+  started = true;
   const url = await loadPairing();
+  try {
+    const input = document.getElementById("token");
+    if (input && token && !input.value) input.value = token;
+  } catch (_) {
+    /* no panel */
+  }
   if (!token) {
-    log(
-      "no token in plugin data pairing.json; copy %APPDATA%\\LumenDeck\\config.json token",
-    );
+    log("no token; paste it in the LumenDeck panel");
+    setStatus("Paste pairing token, then Save & Connect");
+  } else {
+    setStatus("Connecting…");
   }
   connect(url);
-  setInterval(function () {
-    if (socket && socket.readyState === 1) pushState();
-  }, 1000);
+  if (!startBridge._pulse) {
+    startBridge._pulse = setInterval(function () {
+      if (socket && socket.readyState === 1) pushState();
+    }, 1000);
+  }
 }
 
-pluginMain();
+function bindUi() {
+  if (uiBound) return;
+  try {
+    if (typeof document === "undefined") return;
+    const input = document.getElementById("token");
+    const save = document.getElementById("save");
+    const recon = document.getElementById("reconnect");
+    if (!input || !save || !recon) return;
+    uiBound = true;
+    if (token) input.value = token;
+    save.addEventListener("click", function () {
+      saveToken(input.value).then(function () {
+        startBridge(true);
+      });
+    });
+    recon.addEventListener("click", function () {
+      startBridge(true);
+    });
+  } catch (_) {
+    /* command entry has no DOM */
+  }
+}
 
-module.exports = {
-  commands: {
-    "lumendeck.reconnect": pluginMain,
-  },
-};
+try {
+  entrypoints.setup({
+    plugin: {
+      create() {
+        startBridge(false);
+      },
+    },
+    panels: {
+      "lumendeck.panel": {
+        show() {
+          bindUi();
+          startBridge(false);
+        },
+      },
+    },
+    commands: {
+      "lumendeck.reconnect": function () {
+        bindUi();
+        startBridge(true);
+      },
+    },
+  });
+} catch (_) {
+  bindUi();
+  startBridge(false);
+}
+
+bindUi();

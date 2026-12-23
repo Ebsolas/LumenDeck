@@ -122,3 +122,32 @@ export function writePairingCopy(config: LumenConfig, destDir: string): string {
   );
   return file;
 }
+
+/** OpenDeck sets cwd to the installed `*.sdPlugin` folder. */
+export function isInstalledPluginDir(dir: string): boolean {
+  try {
+    const base = path.basename(dir);
+    if (!base.endsWith(".sdPlugin")) return false;
+    return fs.existsSync(path.join(dir, "manifest.json"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Always write pairing.json next to config.json. Also copy into cwd when that
+ * cwd is an installed OpenDeck plugin directory. Never write into a random
+ * working directory such as the git repo root.
+ */
+export function maybeWritePairingCopy(
+  config: LumenConfig,
+  cwd: string,
+  configDir: string,
+): { configDirFile: string; pluginDirFile?: string } {
+  const configDirFile = writePairingCopy(config, configDir);
+  let pluginDirFile: string | undefined;
+  if (isInstalledPluginDir(cwd)) {
+    pluginDirFile = writePairingCopy(config, cwd);
+  }
+  return { configDirFile, pluginDirFile };
+}

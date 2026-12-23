@@ -1,13 +1,14 @@
 import process from "node:process";
-import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { type OdEvent, OpenDeckClient, parseArgv } from "./opendeck.ts";
 import { BridgeHub } from "./bridge.ts";
+import * as path from "node:path";
 import {
   loadOrCreateConfig,
   type LumenConfig,
+  maybeWritePairingCopy,
+  normalizeConfig,
   saveConfig,
-  writePairingCopy,
 } from "../shared/config.ts";
 import {
   actionByUuid,
@@ -37,6 +38,18 @@ let lrState: Record<string, unknown> = {};
 let od: OpenDeckClient;
 let bridge: BridgeHub;
 let config: LumenConfig;
+let configFilePath = "";
+let eventChain: Promise<void> = Promise.resolve();
+
+function pushGlobalSettings(): void {
+  od.setGlobalSettings({
+    token: config.token,
+    photoshopPort: config.photoshopPort,
+    lightroomPort: config.lightroomPort,
+    lightroomListenPort: config.lightroomListenPort,
+    configPath: configFilePath,
+  });
+}
 
 export async function run(
   argv: string[] = process.argv.slice(2),
@@ -44,21 +57,20 @@ export async function run(
   const args = parseArgv(argv);
   const loaded = loadOrCreateConfig();
   config = loaded.config;
+  configFilePath = loaded.path;
   try {
-    writePairingCopy(config, process.cwd());
+    maybeWritePairingCopy(
+      config,
+      process.cwd(),
+      path.dirname(loaded.path),
+    );
   } catch {
-    // plugin dir may be read-only in some tests
+    // config dir or plugin dir may be read-only in some tests
   }
 
   od = await OpenDeckClient.connect(args);
   od.logMessage(`LumenDeck started; config ${loaded.path}`);
-  od.setGlobalSettings({
-    token: config.token,
-    photoshopPort: config.photoshopPort,
-    lightroomPort: config.lightroomPort,
-    lightroomListenPort: config.lightroomListenPort,
-    configPath: loaded.path,
-  });
+  pushGlobalSettings();
 
   bridge = new BridgeHub(config, {
     onState: (app, data) => {
@@ -74,7 +86,7 @@ export async function run(
   await bridge.start();
 
   od.onEvent = (ev) => {
-    void handleEvent(ev);
+    eventChain = eventChain.then(() => handleEvent(ev)).catch(() => {});
   };
 }
 
@@ -109,22 +121,46 @@ async function handleEvent(ev: OdEvent): Promise<void> {
     case "didReceiveGlobalSettings": {
       const s = payload.settings as Record<string, unknown> | undefined;
       if (!s) break;
-      let changed = false;
-      if (
-        typeof s.photoshopPort === "number" &&
-        s.photoshopPort !== config.photoshopPort
-      ) {
-        config.photoshopPort = s.photoshopPort;
-        changed = true;
+      const next = normalizeConfig({
+        ...config,
+        photoshopPort: typeof s.photoshopPort === "number"
+          ? s.photoshopPort
+          : config.photoshopPort,
+        lightroomPort: typeof s.lightroomPort === "number"
+          ? s.lightroomPort
+          : config.lightroomPort,
+        lightroomListenPort: typeof s.lightroomListenPort === "number"
+          ? s.lightroomListenPort
+          : config.lightroomListenPort,
+      });
+      const portsChanged = next.photoshopPort !== config.photoshopPort ||
+        next.lightroomPort !== config.lightroomPort ||
+        next.lightroomListenPort !== config.lightroomListenPort;
+      if (!portsChanged) break;
+      config = next;
+      saveConfig(config, path.dirname(configFilePath));
+      try {
+        maybeWritePairingCopy(
+          config,
+          process.cwd(),
+          path.dirname(configFilePath),
+        );
+      } catch {
+        // ignore
       }
-      if (
-        typeof s.lightroomPort === "number" &&
-        s.lightroomPort !== config.lightroomPort
-      ) {
-        config.lightroomPort = s.lightroomPort;
-        changed = true;
+      try {
+        await bridge.rebind(config);
+        od.logMessage(
+          `bridge rebound ps=${config.photoshopPort} lr=${config.lightroomPort} lrListen=${config.lightroomListenPort}`,
+        );
+      } catch (err) {
+        od.logMessage(
+          `bridge rebind failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
       }
-      if (changed) saveConfig(config);
+      pushGlobalSettings();
       break;
     }
     case "keyDown":

@@ -32,6 +32,13 @@ export function writeIcons(dir: string): string[] {
   return written;
 }
 
+export function writeUxpIcon(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "icon.png");
+  fs.writeFileSync(file, makeIcon("LD", PS));
+  return file;
+}
+
 export function writePluginAssets(pluginRoot: string): string[] {
   const written = writeIcons(path.join(pluginRoot, "icons"));
   const def = path.join(pluginRoot, "actionDefaultImage.png");

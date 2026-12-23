@@ -57,6 +57,11 @@
       <label>Lightroom listen port (LR receives)</label>
       <input id="lightroomListenPort" type="number" />
       <p class="hint">Config file: <code id="configPath"></code></p>
+      <p class="hint">
+        Port changes restart the bridge listeners immediately. Photoshop UXP
+        still only allows port 19841 unless you also edit the UXP
+        <code>manifest.json</code> network domains.
+      </p>
     </div>
     <script>
       let ws, context, uuid;

@@ -10,6 +10,35 @@ function Protocol.encode_line(msg)
   return Protocol.encode(msg) .. "\n"
 end
 
+-- Buffer TCP/LrSocket chunks into complete JSON lines. LrSocket onMessage
+-- may deliver a partial line, several lines, or one JSON object with no newline.
+function Protocol.push_chunk(buffer, chunk)
+  buffer = (buffer or "") .. (chunk or "")
+  local lines = {}
+  while true do
+    local s, e = buffer:find("\n", 1, true)
+    if not s then
+      break
+    end
+    local line = buffer:sub(1, s - 1):gsub("\r$", "")
+    buffer = buffer:sub(e + 1)
+    if line ~= "" then
+      lines[#lines + 1] = line
+    end
+  end
+  if #lines == 0 and buffer ~= "" then
+    local trimmed = buffer:match("^%s*(.-)%s*$") or ""
+    if trimmed:sub(1, 1) == "{" then
+      local ok = pcall(Protocol.decode, trimmed)
+      if ok then
+        lines[1] = trimmed
+        buffer = ""
+      end
+    end
+  end
+  return buffer, lines
+end
+
 function Protocol.decode(line)
   if not line or line == "" then
     error("empty message")

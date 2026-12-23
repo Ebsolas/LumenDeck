@@ -70,6 +70,18 @@ local function read_from_lr(sdk, spec, fallback)
   return fallback
 end
 
+function Commands.sync_from_lr(state, sdk)
+  if sdk and sdk.LrDevelopController and sdk.LrDevelopController.startTracking then
+    pcall(function()
+      sdk.LrDevelopController.startTracking()
+    end)
+  end
+  for id, spec in pairs(Clamp.SLIDERS) do
+    state.values[id] = read_from_lr(sdk, spec, state.values[id] or spec.reset)
+  end
+  return state
+end
+
 function Commands.handle(state, cmd, params, sdk)
   params = params or {}
   local ticks = tonumber(params.ticks) or 0
@@ -84,12 +96,14 @@ function Commands.handle(state, cmd, params, sdk)
     local current = read_from_lr(sdk, spec, state.values[id] or spec.reset)
     state.values[id] = Clamp.apply_delta(spec, current, ticks)
     apply_to_lr(sdk, spec, state.values[id])
+    state.values[id] = read_from_lr(sdk, spec, state.values[id])
     return ok()
   elseif cmd == "lr.slider.set" then
     local id = resolve_param(state, params)
     local spec = Clamp.spec(id)
     state.values[id] = Clamp.apply_set(spec, tonumber(params.value) or spec.reset)
     apply_to_lr(sdk, spec, state.values[id])
+    state.values[id] = read_from_lr(sdk, spec, state.values[id])
     return ok()
   elseif cmd == "lr.slider.reset" then
     local id = resolve_param(state, params)
@@ -165,16 +179,17 @@ function Commands.handle(state, cmd, params, sdk)
         sdk.LrDevelopController.setValue("AutoTone", true)
       end)
     end
-    state.values.exposure = 0.25
-    state.values.contrast = 10
+    Commands.sync_from_lr(state, sdk)
     return ok()
   elseif cmd == "lr.reset" then
     for id, spec in pairs(Clamp.SLIDERS) do
-      state.values[id] = spec.reset
       if sdk and sdk.LrDevelopController and sdk.LrDevelopController.resetToDefault then
         sdk.LrDevelopController.resetToDefault(spec.lrParam)
+      else
+        state.values[id] = spec.reset
       end
     end
+    Commands.sync_from_lr(state, sdk)
     return ok()
   elseif cmd == "lr.crop.toggle" then
     state.crop = not state.crop

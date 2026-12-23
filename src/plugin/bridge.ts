@@ -62,7 +62,12 @@ export class BridgeHub {
     return this.#config.lightroomPort;
   }
 
+  get lightroomListenPort(): number {
+    return this.#config.lightroomListenPort;
+  }
+
   async start(): Promise<void> {
+    this.#closed = false;
     this.#wsServer = await listenWs(
       this.#config.photoshopPort,
       (ws) => this.#onPsSocket(ws),
@@ -73,6 +78,18 @@ export class BridgeHub {
 
   async stop(): Promise<void> {
     this.#closed = true;
+    await this.#teardown();
+  }
+
+  /** Drop current listeners and bind again, including lightroomListenPort. */
+  async rebind(config: LumenConfig): Promise<void> {
+    this.#closed = true;
+    await this.#teardown();
+    this.#config = config;
+    await this.start();
+  }
+
+  async #teardown(): Promise<void> {
     if (this.#lrReconnect) {
       clearTimeout(this.#lrReconnect);
       this.#lrReconnect = null;
@@ -89,6 +106,12 @@ export class BridgeHub {
       }
     }
     this.#tcpSocks.clear();
+    this.#ps = null;
+    this.#lr = null;
+    for (const p of this.#pending.values()) {
+      p.reject(new Error("bridge stopped"));
+    }
+    this.#pending.clear();
     const tcp = this.#tcpServer;
     this.#tcpServer = null;
     const ws = this.#wsServer;

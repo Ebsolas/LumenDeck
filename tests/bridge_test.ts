@@ -201,3 +201,69 @@ netTest("command fails when photoshop disconnected", async () => {
   await assertRejects(() => hub.sendCommand("photoshop", "ps.undo", {}));
   await hub.stop();
 });
+
+netTest("rebind moves listeners and applies lightroomListenPort", async () => {
+  const c = cfg();
+  const hub = new BridgeHub(c, { onState: () => {}, onClient: () => {} });
+  await hub.start();
+  const oldPs = hub.photoshopPort;
+  const oldLr = hub.lightroomPort;
+
+  const lrListen = await new Promise<net.Server>((resolve, reject) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => resolve(s));
+    s.on("error", reject);
+  });
+  const listenPort = (lrListen.address() as net.AddressInfo).port;
+  const gotCmd = new Promise<void>((resolve) => {
+    lrListen.once("connection", (sock) => {
+      sock.once("data", () => resolve());
+    });
+  });
+
+  await hub.rebind({
+    ...c,
+    photoshopPort: 0,
+    lightroomPort: 0,
+    lightroomListenPort: listenPort,
+  });
+  const newPs = hub.photoshopPort;
+  assertEquals(newPs > 0, true);
+  const ws = await connectWs("127.0.0.1", newPs);
+  const reply = await new Promise<string>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("rebind auth timeout")), 4000);
+    ws.setHandlers({
+      onMessage: (text) => {
+        clearTimeout(t);
+        resolve(text);
+      },
+    });
+    ws.send(
+      encodeMessage({ v: 1, type: "auth", token: c.token, app: "photoshop" }),
+    );
+  });
+  assertEquals(parseMessage(reply).type, "auth_ok");
+  ws.close();
+
+  await Promise.race([
+    gotCmd,
+    new Promise((_, rej) =>
+      setTimeout(() => rej(new Error("lr listen not connected")), 4000)
+    ),
+  ]);
+
+  if (oldPs !== newPs) {
+    let oldStillOpen = false;
+    try {
+      const stale = await connectWs("127.0.0.1", oldPs);
+      stale.close();
+      oldStillOpen = true;
+    } catch {
+      oldStillOpen = false;
+    }
+    assertEquals(oldStillOpen, false);
+  }
+  void oldLr;
+  await hub.stop();
+  lrListen.close();
+});

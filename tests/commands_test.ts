@@ -68,3 +68,17 @@ Deno.test("lightroom page switch and slider reset", () => {
 Deno.test("command id list includes extras", () => {
   assertEquals(ALL_COMMANDS.includes("ps.undo"), true);
 });
+
+Deno.test("healing brush catalog id is healingBrushTool", () => {
+  assertEquals(PS_TOOLS.healingBrush, "healingBrushTool");
+});
+
+Deno.test("auto tone does not fake slider values", () => {
+  const s = defaultLrState();
+  s.values.exposure = 1.25;
+  s.values.contrast = 40;
+  const r = dispatchLightroom(s, "lr.autoTone", {});
+  assertEquals(r.ok, true);
+  assertEquals(s.values.exposure, 1.25);
+  assertEquals(s.values.contrast, 40);
+});

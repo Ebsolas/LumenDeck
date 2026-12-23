@@ -15,6 +15,8 @@ local json = require("json")
 
 local running = true
 local sendSocket = nil
+local receiveAuthed = false
+local recvBuf = ""
 local state = Commands.default_state()
 
 local function config_path()
@@ -103,11 +105,52 @@ local function sdk()
     },
     LrApplication = {
       applyPreset = function(name)
+        local cat = LrApplication.activeCatalog()
+        if not cat then
+          return
+        end
+        local photo = cat:getTargetPhoto()
+        if not photo then
+          return
+        end
+        local preset = nil
+        local function walk(folder)
+          if preset or not folder then
+            return
+          end
+          pcall(function()
+            for _, p in ipairs(folder:getDevelopPresets() or {}) do
+              if p:getName() == name then
+                preset = p
+                break
+              end
+            end
+          end)
+          if preset then
+            return
+          end
+          pcall(function()
+            local kids = folder.getChildFolders and folder:getChildFolders()
+            for _, child in ipairs(kids or {}) do
+              walk(child)
+            end
+          end)
+        end
         pcall(function()
-          local cat = LrApplication.activeCatalog()
-          local photo = cat:getTargetPhoto()
-          if photo then
-            photo:applyDevelopPresetByName(name)
+          for _, folder in ipairs(LrApplication.developPresetFolders() or {}) do
+            walk(folder)
+            if preset then
+              break
+            end
+          end
+        end)
+        cat:withWriteAccessDo("LumenDeck preset", function()
+          if preset then
+            photo:applyDevelopPreset(preset)
+          else
+            pcall(function()
+              photo:applyDevelopPresetByName(name)
+            end)
           end
         end)
       end,
@@ -121,6 +164,10 @@ local function send(msg)
   end
 end
 
+-- Deck plugin: listens on lightroomPort (LR send-socket connects and auths).
+-- Deck plugin: connects to lightroomListenPort and sends auth, then cmds.
+-- Results go back on the send socket. Catalog writes use withWriteAccessDo
+-- from an LrTasks async task (required for rating/flag/preset).
 local function handle_line(line)
   local ok, msg = pcall(Protocol.decode, line)
   if not ok then
@@ -130,11 +177,17 @@ local function handle_line(line)
   if msg.type == "auth" then
     local cfg = load_config()
     if msg.app ~= "lightroom-classic" or not Protocol.check_token(msg.token, cfg.token) then
+      receiveAuthed = false
       send(Protocol.auth_error("unauthorized"))
       return
     end
+    receiveAuthed = true
     send(Protocol.auth_ok())
     send(Protocol.state(Commands.snapshot(state)))
+    return
+  end
+  if not receiveAuthed then
+    send(Protocol.auth_error("unauthorized"))
     return
   end
   if msg.type == "ping" then
@@ -148,6 +201,17 @@ local function handle_line(line)
       send(Protocol.state(result.data))
     end
   end
+end
+
+local function on_receive(_sock, message)
+  local lines
+  recvBuf, lines = Protocol.push_chunk(recvBuf, message)
+  local captured = lines
+  LrTasks.startAsyncTask(function()
+    for i = 1, #captured do
+      handle_line(captured[i])
+    end
+  end)
 end
 
 LrTasks.startAsyncTask(function()
@@ -180,10 +244,11 @@ LrTasks.startAsyncTask(function()
       plugin = _PLUGIN,
       port = cfg.lightroomListenPort,
       mode = "receive",
-      onMessage = function(_sock, message)
-        handle_line(message)
+      onMessage = on_receive,
+      onClosed = function(_sock)
+        receiveAuthed = false
+        recvBuf = ""
       end,
-      onClosed = function(_sock) end,
       onError = function(_sock, err) end,
     })
 

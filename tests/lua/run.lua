@@ -144,6 +144,31 @@ eq(stub._mod, "grid", "module")
 r = Commands.handle(state, "lr.nope", {}, stub)
 eq(r.ok, false, "unknown cmd")
 
+-- Line buffer: partial JSON, then complete lines
+local buf, lines = Protocol.push_chunk("", '{"v":1,"type":"ping"')
+eq(#lines, 0, "partial has no line")
+buf, lines = Protocol.push_chunk(buf, "}\n{\"v\":1,\"type\":\"pong\"}\n")
+eq(#lines, 2, "two complete lines")
+eq(Protocol.decode(lines[1]).type, "ping", "first line ping")
+eq(Protocol.decode(lines[2]).type, "pong", "second line pong")
+buf, lines = Protocol.push_chunk("", '{"v":1,"type":"ping"}')
+eq(#lines, 1, "complete JSON without newline")
+eq(Protocol.decode(lines[1]).type, "ping", "no-nl ping")
+
+-- Auto tone reads back real slider values
+stub.LrDevelopController.setValue = function(param, value)
+  if param == "AutoTone" then
+    stub.LrDevelopController.values.Exposure = 0.4
+    stub.LrDevelopController.values.Contrast = 22
+  else
+    stub.LrDevelopController.values[param] = value
+  end
+end
+r = Commands.handle(state, "lr.autoTone", {}, stub)
+eq(r.ok, true, "auto tone ok")
+eq(state.values.exposure, 0.4, "auto tone exposure readback")
+eq(state.values.contrast, 22, "auto tone contrast readback")
+
 -- json roundtrip
 local enc = json.encode({ v = 1, type = "cmd", id = "1", cmd = "lr.reset", params = { a = 1 } })
 local dec = json.decode(enc)

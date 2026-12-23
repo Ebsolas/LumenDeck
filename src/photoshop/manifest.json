@@ -2,7 +2,7 @@
   "id": "com.lumendeck.photoshop",
   "name": "LumenDeck Photoshop Bridge",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "index.html",
   "manifestVersion": 5,
   "host": [
     {
@@ -10,13 +10,56 @@
       "minVersion": "23.0.0"
     }
   ],
-  "entryPoints": [
+  "entrypoints": [
+    {
+      "type": "panel",
+      "id": "lumendeck.panel",
+      "label": {
+        "default": "LumenDeck"
+      },
+      "minimumSize": {
+        "width": 230,
+        "height": 220
+      },
+      "maximumSize": {
+        "width": 2000,
+        "height": 2000
+      },
+      "preferredDockedSize": {
+        "width": 280,
+        "height": 280
+      },
+      "preferredFloatingSize": {
+        "width": 280,
+        "height": 320
+      },
+      "icons": [
+        {
+          "width": 23,
+          "height": 23,
+          "path": "icons/icon.png",
+          "scale": [1, 2],
+          "theme": ["darkest", "dark", "medium", "lightest", "light"],
+          "species": ["generic"]
+        }
+      ]
+    },
     {
       "type": "command",
       "id": "lumendeck.reconnect",
       "label": {
         "default": "LumenDeck: Reconnect"
       }
+    }
+  ],
+  "icons": [
+    {
+      "width": 23,
+      "height": 23,
+      "path": "icons/icon.png",
+      "scale": [1, 2],
+      "theme": ["darkest", "dark", "medium", "lightest", "light"],
+      "species": ["pluginList"]
     }
   ],
   "requiredPermissions": {
