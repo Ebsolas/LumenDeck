@@ -2,8 +2,16 @@ import {
   ACTION_PREFIX,
   actionByUuid,
   ACTIONS,
+  keyKeepsTitle,
   PLUGIN_UUID,
+  profileImage,
+  staticKeyTitle,
 } from "../shared/catalog.ts";
+import {
+  type EncoderStripSettings,
+  LR_ENCODER_STRIP,
+  PS_ENCODER_STRIP,
+} from "../shared/strip.ts";
 import defaults from "../../data/defaults.json" with { type: "json" };
 import shortcuts from "../../data/lr-cloud-shortcuts.json" with {
   type: "json",
@@ -59,18 +67,20 @@ function diskAction(uuid: string): DiskAction {
       layout: "$A1",
     }
     : null;
+  const title = staticKeyTitle(def.uuid);
+  const keepTitle = keyKeepsTitle(def.uuid);
   const state = {
-    image: `${def.icon}.png`,
+    image: profileImage(def.icon),
     image_override: null,
     image_scale: 100,
     background_colour: "#000000",
     name: def.name,
-    text: def.name,
+    text: title,
     text_override: null,
-    show: true,
+    show: keepTitle,
     colour: "#FFFFFF",
     stroke_colour: "#000000",
-    alignment: "middle",
+    alignment: keepTitle ? "bottom" : "middle",
     family: "Liberation Sans",
     style: "Regular",
     size: 16,
@@ -82,7 +92,7 @@ function diskAction(uuid: string): DiskAction {
     uuid: def.uuid,
     plugin: PLUGIN,
     tooltip: def.tooltip,
-    icon: `${def.icon}.png`,
+    icon: profileImage(def.icon),
     disable_automatic_states: false,
     visible_in_action_list: true,
     supported_in_multi_actions: true,
@@ -98,6 +108,7 @@ function instance(
   controller: "Keypad" | "Encoder",
   position: number,
   settings: Record<string, unknown> = {},
+  strip?: EncoderStripSettings,
 ): DiskInstance {
   const action = diskAction(uuid);
   return {
@@ -105,7 +116,7 @@ function instance(
     context: `${controller}.${position}.0`,
     states: action.states.map((s) => ({ ...s })),
     current_state: 0,
-    settings,
+    settings: strip ? { ...strip, ...settings } : settings,
     children: null,
   };
 }
@@ -146,7 +157,10 @@ export function photoshopMain(): DiskProfile {
     "ps.dial.opacity",
     "ps.dial.zoom",
   ];
-  dials.forEach((id, i) => (p.sliders[i] = instance(u(id), "Encoder", i)));
+  dials.forEach((
+    id,
+    i,
+  ) => (p.sliders[i] = instance(u(id), "Encoder", i, {}, PS_ENCODER_STRIP)));
   return p;
 }
 
@@ -171,7 +185,10 @@ export function photoshopLayers(): DiskProfile {
     "ps.view.rotate",
     "ps.dial.size",
   ];
-  dials.forEach((id, i) => (p.sliders[i] = instance(u(id), "Encoder", i)));
+  dials.forEach((
+    id,
+    i,
+  ) => (p.sliders[i] = instance(u(id), "Encoder", i, {}, PS_ENCODER_STRIP)));
   return p;
 }
 
@@ -191,7 +208,13 @@ export function lightroomClassicMain(): DiskProfile {
   ];
   keys.forEach((id, i) => (p.keys[i] = instance(u(id), "Keypad", i)));
   for (let i = 0; i < 4; i++) {
-    p.sliders[i] = instance(u(`lr.dial.${i}`), "Encoder", i);
+    p.sliders[i] = instance(
+      u(`lr.dial.${i}`),
+      "Encoder",
+      i,
+      {},
+      LR_ENCODER_STRIP,
+    );
   }
   return p;
 }
@@ -213,7 +236,13 @@ export function lightroomClassicLibrary(): DiskProfile {
   keys.forEach((id, i) => (p.keys[i] = instance(u(id), "Keypad", i)));
   p.keys[9] = instance(u("lr.preset"), "Keypad", 9, { presetName: "" });
   for (let i = 0; i < 4; i++) {
-    p.sliders[i] = instance(u(`lr.dial.${i}`), "Encoder", i);
+    p.sliders[i] = instance(
+      u(`lr.dial.${i}`),
+      "Encoder",
+      i,
+      {},
+      LR_ENCODER_STRIP,
+    );
   }
   return p;
 }

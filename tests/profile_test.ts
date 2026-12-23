@@ -1,8 +1,15 @@
 import { assertEquals } from "@std/assert";
 import { PROFILES, validateDiskProfile } from "../src/profiles/build.ts";
-import { ACTIONS } from "../src/shared/catalog.ts";
+import {
+  ACTIONS,
+  KEY_OPENDECK_TITLES,
+  PROFILE_IMAGE_PREFIX,
+} from "../src/shared/catalog.ts";
 import { makeIcon } from "../src/shared/png.ts";
+import { ICON_SPECS } from "../scripts/icon_svgs.ts";
 import defaults from "../data/defaults.json" with { type: "json" };
+import * as fs from "node:fs";
+import * as path from "node:path";
 
 Deno.test("N4 Pro geometry", () => {
   assertEquals(defaults.n4pro.rows * defaults.n4pro.columns, 10);
@@ -30,4 +37,71 @@ Deno.test("action catalog is non-empty and unique", () => {
   const uuids = ACTIONS.map((a) => a.uuid);
   assertEquals(new Set(uuids).size, uuids.length);
   assertEquals(ACTIONS.length > 30, true);
+});
+
+Deno.test("profile state images resolve under the plugin folder", () => {
+  const prefix = `${PROFILE_IMAGE_PREFIX}/`;
+  const root = path.join(import.meta.dirname ?? ".", "..");
+  const pluginIcons = path.join(
+    root,
+    "dist/com.lumendeck.adobe.sdPlugin/icons",
+  );
+  const built = fs.existsSync(pluginIcons);
+  for (const [name, build] of Object.entries(PROFILES)) {
+    const p = build();
+    const slots = [...p.keys, ...p.sliders];
+    for (const slot of slots) {
+      if (!slot) continue;
+      if (slot.action.plugin !== "com.lumendeck.adobe.sdPlugin") continue;
+      for (const state of slot.states) {
+        const image = String(state.image ?? "");
+        if (!image) continue;
+        assertEquals(
+          image.startsWith(prefix),
+          true,
+          `${name} ${slot.action.uuid} image ${image}`,
+        );
+        const file = image.slice(prefix.length);
+        if (built) {
+          const onDisk = path.join(
+            root,
+            "dist/com.lumendeck.adobe.sdPlugin",
+            file,
+          );
+          assertEquals(fs.existsSync(onDisk), true, `missing ${file}`);
+        }
+      }
+    }
+  }
+});
+
+Deno.test("glyph SVG set covers every catalog icon", () => {
+  const files = new Set(ICON_SPECS.map((s) => s.file));
+  for (const a of ACTIONS) {
+    const name = a.icon.split("/").pop() ?? "";
+    assertEquals(files.has(name), true, `no glyph for ${a.icon}`);
+  }
+});
+
+Deno.test("kept OpenDeck titles are one word", () => {
+  for (const [id, title] of Object.entries(KEY_OPENDECK_TITLES)) {
+    assertEquals(title.includes(" "), false, `${id} ${title}`);
+    assertEquals(title.length > 0, true, id);
+  }
+});
+
+Deno.test("shipped encoder settings include strip tap and swipe", () => {
+  const ps = PROFILES["n4pro-photoshop-main"]();
+  const lr = PROFILES["n4pro-lightroom-classic-main"]();
+  const psDial = ps.sliders[0];
+  const lrDial = lr.sliders[0];
+  if (!psDial || !lrDial) throw new Error("missing dials");
+  assertEquals(psDial.settings.tapAction, "reset");
+  assertEquals(psDial.settings.longPressAction, "toggle");
+  assertEquals(psDial.settings.swipeLeftAction, "ps.undo");
+  assertEquals(psDial.settings.swipeRightAction, "ps.redo");
+  assertEquals(lrDial.settings.tapAction, "reset");
+  assertEquals(lrDial.settings.longPressAction, "page.cycle");
+  assertEquals(lrDial.settings.swipeLeftAction, "lr.photo.prev");
+  assertEquals(lrDial.settings.swipeRightAction, "lr.photo.next");
 });

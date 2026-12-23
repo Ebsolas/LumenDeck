@@ -61,6 +61,28 @@
         <option value="toggle">Toggle min/max</option>
         <option value="none">Do nothing</option>
       </select>
+      <label>Swipe left (this knob / profile)</label>
+      <select id="encSwipeLeft">
+        <option value="">Use global</option>
+        <option value="ps.undo">Photoshop undo</option>
+        <option value="ps.redo">Photoshop redo</option>
+        <option value="lr.photo.prev">Previous photo</option>
+        <option value="lr.photo.next">Next photo</option>
+        <option value="page.prev">Previous knob page</option>
+        <option value="page.next">Next knob page</option>
+        <option value="none">Do nothing</option>
+      </select>
+      <label>Swipe right (this knob / profile)</label>
+      <select id="encSwipeRight">
+        <option value="">Use global</option>
+        <option value="ps.redo">Photoshop redo</option>
+        <option value="ps.undo">Photoshop undo</option>
+        <option value="lr.photo.next">Next photo</option>
+        <option value="lr.photo.prev">Previous photo</option>
+        <option value="page.next">Next knob page</option>
+        <option value="page.prev">Previous knob page</option>
+        <option value="none">Do nothing</option>
+      </select>
     </div>
     <div id="global">
       <label>Pairing token (read-only)</label>
@@ -92,16 +114,24 @@
       <input id="stripBackgroundColor" placeholder="#000000" />
       <label>Section background image (plugin-relative path or data URL)</label>
       <input id="stripBackgroundImage" />
-      <label>Strip swipe left</label>
+      <label>Strip swipe left (global fallback)</label>
       <select id="swipeLeftAction">
         <option value="page.prev">Previous knob page</option>
         <option value="page.next">Next knob page</option>
+        <option value="ps.undo">Photoshop undo</option>
+        <option value="ps.redo">Photoshop redo</option>
+        <option value="lr.photo.prev">Previous photo</option>
+        <option value="lr.photo.next">Next photo</option>
         <option value="none">Do nothing</option>
       </select>
-      <label>Strip swipe right</label>
+      <label>Strip swipe right (global fallback)</label>
       <select id="swipeRightAction">
         <option value="page.next">Next knob page</option>
         <option value="page.prev">Previous knob page</option>
+        <option value="ps.redo">Photoshop redo</option>
+        <option value="ps.undo">Photoshop undo</option>
+        <option value="lr.photo.next">Next photo</option>
+        <option value="lr.photo.prev">Previous photo</option>
         <option value="none">Do nothing</option>
       </select>
       <label>Swipe UDP port (0 = off)</label>
@@ -117,8 +147,10 @@
         current look. Patched akp05 0.12.0-lumen1 sends strip taps as
         <code>touchTap</code> and swipes on UDP 127.0.0.1 (default 19844).
         Stock akp05 reports a section tap as a knob press (<code>dialDown</code>);
-        that still uses the tap action. OpenDeck cannot switch profiles from
-        this plugin, so swipe defaults to Lightroom knob pages.
+        that still uses the tap action. Shipped profiles set per-knob swipe to
+        Photoshop undo/redo or Lightroom previous/next photo; the global swipe
+        fields are the fallback when a knob has no override. A tap flashes
+        Reset on that section; a swipe flashes Undo / Redo / Prev / Next.
       </p>
     </div>
     <script>
@@ -146,6 +178,8 @@
           document.getElementById("encoder-press").hidden = false;
           document.getElementById("tapAction").value = settings.tapAction || settings.pressAction || "reset";
           document.getElementById("longPressAction").value = settings.longPressAction || "page.cycle";
+          document.getElementById("encSwipeLeft").value = settings.swipeLeftAction || "";
+          document.getElementById("encSwipeRight").value = settings.swipeRightAction || "";
         }
         function saveLocal() {
           ws.send(
@@ -159,6 +193,8 @@
                 tapAction: document.getElementById("tapAction").value || "reset",
                 pressAction: document.getElementById("tapAction").value === "none" ? "none" : "reset",
                 longPressAction: document.getElementById("longPressAction").value || "page.cycle",
+                swipeLeftAction: document.getElementById("encSwipeLeft").value,
+                swipeRightAction: document.getElementById("encSwipeRight").value,
               },
             }),
           );
@@ -186,7 +222,7 @@
             }),
           );
         }
-        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction"].forEach(function (k) {
+        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction", "encSwipeLeft", "encSwipeRight"].forEach(function (k) {
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });

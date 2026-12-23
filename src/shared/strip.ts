@@ -17,8 +17,58 @@ export const LONG_PRESS_ACTIONS = [
 ] as const;
 export type LongPressAction = typeof LONG_PRESS_ACTIONS[number];
 
-export const SWIPE_ACTIONS = ["page.prev", "page.next", "none"] as const;
+export const SWIPE_ACTIONS = [
+  "page.prev",
+  "page.next",
+  "none",
+  "ps.undo",
+  "ps.redo",
+  "lr.photo.prev",
+  "lr.photo.next",
+] as const;
 export type SwipeAction = typeof SWIPE_ACTIONS[number];
+
+export type EncoderStripSettings = {
+  tapAction: TapAction;
+  longPressAction: LongPressAction;
+  swipeLeftAction: SwipeAction;
+  swipeRightAction: SwipeAction;
+};
+
+/** Photoshop pages: swipe = undo/redo, tap = reset knob, long-press = toggle. */
+export const PS_ENCODER_STRIP: EncoderStripSettings = {
+  tapAction: "reset",
+  longPressAction: "toggle",
+  swipeLeftAction: "ps.undo",
+  swipeRightAction: "ps.redo",
+};
+
+/** Lightroom pages: swipe = prev/next photo, tap = reset slider, long-press = knob page. */
+export const LR_ENCODER_STRIP: EncoderStripSettings = {
+  tapAction: "reset",
+  longPressAction: "page.cycle",
+  swipeLeftAction: "lr.photo.prev",
+  swipeRightAction: "lr.photo.next",
+};
+
+export function swipeActionLabel(action: SwipeAction): string {
+  switch (action) {
+    case "page.prev":
+      return "Page −";
+    case "page.next":
+      return "Page +";
+    case "ps.undo":
+      return "Undo";
+    case "ps.redo":
+      return "Redo";
+    case "lr.photo.prev":
+      return "Prev";
+    case "lr.photo.next":
+      return "Next";
+    default:
+      return "";
+  }
+}
 
 export const DEFAULT_STRIP_LAYOUT: StripLayoutId = "classic";
 export const DEFAULT_PRESS_ACTION: PressAction = "reset";
@@ -100,8 +150,20 @@ export function normalizeSwipeAction(
   raw: unknown,
   fallback: SwipeAction,
 ): SwipeAction {
-  if (raw === "page.prev" || raw === "page.next" || raw === "none") return raw;
+  if ((SWIPE_ACTIONS as readonly string[]).includes(String(raw))) {
+    return raw as SwipeAction;
+  }
   return fallback;
+}
+
+export function swipeActionFromSettings(
+  settings: Record<string, unknown> | undefined,
+  direction: "left" | "right",
+  fallback: SwipeAction,
+): SwipeAction {
+  const s = settings ?? {};
+  const raw = direction === "left" ? s.swipeLeftAction : s.swipeRightAction;
+  return normalizeSwipeAction(raw, fallback);
 }
 
 export function swipeDelta(action: SwipeAction): number {

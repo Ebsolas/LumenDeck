@@ -111,6 +111,7 @@ export class PhotoshopComClient {
   #running = false;
   #chain: Promise<void> = Promise.resolve();
   #linuxDisabled = false;
+  #userCmds = 0;
 
   constructor(
     opts: {
@@ -170,12 +171,15 @@ export class PhotoshopComClient {
     }
     const plan = photoshopCommandPlan(cmd, params);
     if (!plan.ok) return Promise.reject(new Error(plan.error));
+    this.#userCmds++;
     return this.#request({
       v: 1,
       type: "cmd",
       cmd: plan.cmd,
       script: plan.script,
       params,
+    }).finally(() => {
+      this.#userCmds--;
     });
   }
 
@@ -185,12 +189,15 @@ export class PhotoshopComClient {
     params: Record<string, unknown> = {},
   ): Promise<Record<string, unknown>> {
     if (this.#closed) return Promise.reject(new Error(NOT_RUNNING));
+    this.#userCmds++;
     return this.#request({
       v: 1,
       type: "cmd",
       cmd,
       script: "",
       params,
+    }).finally(() => {
+      this.#userCmds--;
     });
   }
 
@@ -289,7 +296,7 @@ export class PhotoshopComClient {
   #poll(): Promise<void> {
     if (
       this.#closed || this.#linuxDisabled || !this.#child ||
-      this.#pending.size > 0
+      this.#pending.size > 0 || this.#userCmds > 0
     ) {
       return Promise.resolve();
     }

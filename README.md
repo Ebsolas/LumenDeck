@@ -13,8 +13,9 @@ Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 - Command mapping for every catalog feature
 - Slider/dial clamping and Lightroom knob pages
 - Lua modules under luajit with a stubbed `Lr*` API
-- Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (`showOk`, no `showAlert`) against a fake OpenDeck WebSocket
-- Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle
+- Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (command reaches the mock, no `showOk`, no `showAlert`) against a fake OpenDeck WebSocket
+- Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle or per-encoder Photoshop undo
+- Dial coalescing: ticks that arrive while a command is in flight become one follow-up call with the summed ticks
 - Simulator: talks to `BridgeHub` over the real protocol, CSRF/origin blocks, token never appears in the UI JSON
 - Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
 - Profile JSON shape against OpenDeck 2.14.3 disk schema
@@ -86,6 +87,11 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
      `powershell.exe -NoProfile -ExecutionPolicy Bypass -File app-switching\setup-app-switching.ps1`
 
      That copies **LumenDeck Photoshop** and **LumenDeck Lightroom** into every `n4-*` device folder (and optional Layers / Library profiles for manual use), then writes `%APPDATA%\opendeck\applications.json` so OpenDeck 2.14.3 switches profiles from the foreground app. `opendeck_default` is the profile already selected on the device (usually `Default`). `Default.json` is never overwritten. Use `-Force` to replace existing LumenDeck profile files, `-Remove` to drop the app mappings (profile files stay).
+   - **Reinstalling the plugin zip does not replace profiles** already copied into `%APPDATA%\opendeck\profiles\n4-*\`. To pick up new icons, image paths, and strip actions, rerun:
+
+     `powershell.exe -NoProfile -ExecutionPolicy Bypass -File app-switching\setup-app-switching.ps1 -Force`
+
+     `-Force` overwrites the four LumenDeck `*.json` profile files (it first copies each existing file into `lumendeck-app-switching-backup-<timestamp>\` under the OpenDeck dir). It does not merge per-key edits: anything you changed on those profiles is replaced. `Default.json` and other profiles are left alone. Then **restart OpenDeck** (or the VM) so it reloads the JSON.
    - Restart OpenDeck or the VM. OpenDeck reads `applications.json` at startup.
    - Photoshop's Windows app name is the exe **FileDescription**, which includes the year (`Adobe Photoshop 2027` on the current install). The script detects `C:\Program Files\Adobe\Adobe Photoshop*\Photoshop.exe` and also adds the stems `Photoshop` and `Lightroom`. A future Photoshop version may need that key updated; rerun the script after upgrading.
    - Manual copy still works: `profiles/n4pro-photoshop-main.json` etc. into the `n4-*` folder, or drag actions from `profiles/layouts.txt`.
@@ -100,7 +106,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 - Photoshop **Run Action**: set action set + action name in the PI.
 - Lightroom **Apply Preset**: set the preset name in the PI.
 - Lightroom knob pages: the **Knob Page** key cycles Tone / Range / Color / Presence. Push a develop knob to reset that slider.
-- N4 Pro touch strip: layout and colors are global (`stripLayout`, `stripTextColor`, `stripBarFillColor`, `stripBarBackgroundColor`, `stripBackgroundColor`, `stripBackgroundImage`). Per-knob **Knob / strip tap** is `tapAction` (`reset` default, `toggle`, `none`; legacy `pressAction` still read). **Strip long press** is `longPressAction` (`page.cycle` default). Swipes are global `swipeLeftAction` / `swipeRightAction` (knob pages; OpenDeck will not switch profiles from this plugin). UDP port `stripSwipePort` (default 19844, `0` off).
+- N4 Pro touch strip: layout and colors are global (`stripLayout`, `stripTextColor`, `stripBarFillColor`, `stripBarBackgroundColor`, `stripBackgroundColor`, `stripBackgroundImage`). Per-knob **Knob / strip tap** is `tapAction` (`reset` default, `toggle`, `none`; legacy `pressAction` still read). **Strip long press** is `longPressAction` (`page.cycle` default). Swipes: per-encoder `swipeLeftAction` / `swipeRightAction` when set on the profile, else global `swipeLeftAction` / `swipeRightAction`. Values: `page.prev`, `page.next`, `none`, `ps.undo`, `ps.redo`, `lr.photo.prev`, `lr.photo.next`. UDP port `stripSwipePort` (default 19844, `0` off). A tap or swipe flashes the section for about a second (Reset / Toggle / Undo / Redo / Prev / Next / page name).
 
 ## N4 Pro touch strip
 
@@ -118,8 +124,19 @@ The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft To
 | `stripBackgroundImage` | empty | Optional per-section pixmap (plugin-relative path or data URL). |
 | `tapAction` (per knob) | `reset` | Strip tap (`touchTap` from patched akp05) or stock `dialDown`. `reset`, `toggle` (min/max), `none`. Legacy `pressAction` is still read if `tapAction` is absent. |
 | `longPressAction` (per knob) | `page.cycle` | `touchTap.hold=true` only. `page.cycle`, `reset`, `toggle`, `none`. Never invented by a timer. |
-| `swipeLeftAction` / `swipeRightAction` | `page.prev` / `page.next` | UDP swipe from patched akp05. Lightroom knob pages. OpenDeck blocks `SwitchProfile` from this plugin. |
+| `swipeLeftAction` / `swipeRightAction` (per knob, then global) | shipped per profile; global fallback `page.prev` / `page.next` | UDP swipe from patched akp05. Per-encoder override if set; else global. `page.prev` / `page.next` / `ps.undo` / `ps.redo` / `lr.photo.prev` / `lr.photo.next` / `none`. |
 | `stripSwipePort` | `19844` | UDP bind on 127.0.0.1. `0` disables. |
+
+**Shipped strip controls (after refreshing profiles):**
+
+| Profile | Swipe left / right | Tap a section | Long press |
+| --- | --- | --- | --- |
+| LumenDeck Photoshop | Undo / Redo | Reset that knob | Toggle min/max |
+| LumenDeck Photoshop Layers | Undo / Redo | Reset that knob | Toggle min/max |
+| LumenDeck Lightroom | Previous / next photo | Reset that slider | Knob page cycle |
+| LumenDeck Lightroom Library | Previous / next photo | Reset that slider | Knob page cycle |
+
+The strip section then shows that word (or the new page name) for about a second, then the live knob value. Icons are glyphs; the classic layout still draws a title and a value as text, never a second copy of the same word inside the PNG.
 
 Empty color fields keep today’s look. `classic` with no overrides is the previous `$A1` title/icon/value layout.
 
@@ -139,6 +156,24 @@ Empty color fields keep today’s look. `classic` with no overrides is the previ
 | Strip as buttons / Touchbar Mode / weather | no (strip is encoder LCD, not an action host) |
 
 Patched **opendeck-akp05 0.12.0-lumen1** forwards section taps as OpenDeck `touchscreenPress` → `touchTap`, and swipes as UDP JSON to `127.0.0.1:19844`. Full-width strip background is a software underlay under the four BGPIC tiles (`strip_background` in the akp05 config). GIF / Touchbar Mode / raw ARX streaming are still out of scope. LumenDeck cannot send HID.
+
+## Icons
+
+Key, dial, and strip images are white glyphs on a dark tile (Photoshop accent `#31A8FF`, Lightroom `#7FC8FF`). SVG sources live in `assets/icons-src/` and are rendered to 112×112 PNG with `rsvg-convert`. **No text is baked into the PNGs.** OpenDeck titles are cleared (`show=false`) except where the glyph is ambiguous; those keys keep a one-word title at the bottom:
+
+| Key | Title | Why |
+| --- | --- | --- |
+| Curves | Curves | Curve vs histogram |
+| Levels | Levels | Histogram vs curve |
+| Hue/Saturation | Hue | Abstract ring |
+| Merge Down | Down | Same merge family as Visible |
+| Merge Visible | Visible | Same merge family as Down |
+| Cycle Blend Mode | Blend | Overlapping circles |
+| Run Action | Action | Play triangle is generic |
+| Knob Page | (live page name) | Tone / Range / Color / Presence |
+| Tool keys | `•` while that tool is active | Selection, not a label |
+
+Dial/strip icons are glyphs only; the classic layout already draws the parameter name and live value as text.
 
 ## Replace or restore the N4 Pro device plugin
 

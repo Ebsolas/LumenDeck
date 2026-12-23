@@ -16,6 +16,7 @@ import {
   actionByUuid,
   paramsForAction,
   PLUGIN_UUID,
+  staticKeyTitle,
 } from "../shared/catalog.ts";
 import {
   formatValue,
@@ -36,7 +37,9 @@ import {
   parseSwipeDatagram,
   type StripAppearance,
   stripLayoutPath,
-  swipeDelta,
+  type SwipeAction,
+  swipeActionFromSettings,
+  swipeActionLabel,
   tapActionFromSettings,
 } from "../shared/strip.ts";
 
@@ -57,6 +60,14 @@ let config: LumenConfig;
 let configFilePath = "";
 let eventChain: Promise<void> = Promise.resolve();
 let swipeSock: dgram.Socket | null = null;
+
+type DialSlot = { pending: number; running: boolean };
+const dialSlots = new Map<string, DialSlot>();
+
+type StripFlash = { title: string; value: string; until: number };
+const flashes = new Map<string, StripFlash>();
+const flashTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const FLASH_MS = 1000;
 
 function pushGlobalSettings(): void {
   od.setGlobalSettings({
@@ -140,6 +151,13 @@ export async function run(
   startSwipeListener();
 
   od.onEvent = (ev) => {
+    if (ev.event === "dialRotate") {
+      const context = String(ev.context ?? "");
+      const payload = (ev.payload ?? {}) as Record<string, unknown>;
+      mergeInstanceSettings(context, payload);
+      void enqueueDial(context, Number(payload.ticks ?? 0)).catch(() => {});
+      return;
+    }
     eventChain = eventChain.then(() => handleEvent(ev)).catch(() => {});
   };
 }
@@ -297,10 +315,6 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       mergeInstanceSettings(context, payload);
       await fire(context, undefined);
       break;
-    case "dialRotate":
-      mergeInstanceSettings(context, payload);
-      await fire(context, Number(payload.ticks ?? 0));
-      break;
     case "dialDown": {
       // Stock akp05 reports a strip section tap as this encoder press.
       mergeInstanceSettings(context, payload);
@@ -333,6 +347,70 @@ function mergeInstanceSettings(
   }
 }
 
+function isEncoder(context: string): boolean {
+  return instances.get(context)?.controller === "Encoder";
+}
+
+function alertKeyFailure(context: string): void {
+  if (!isEncoder(context)) od.showAlert(context);
+}
+
+function flashEncoder(context: string, title: string, value: string): void {
+  flashes.set(context, { title, value, until: Date.now() + FLASH_MS });
+  const prev = flashTimers.get(context);
+  if (prev) clearTimeout(prev);
+  const inst = instances.get(context);
+  if (inst) refreshInstance(inst);
+  flashTimers.set(
+    context,
+    setTimeout(() => {
+      flashes.delete(context);
+      flashTimers.delete(context);
+      const cur = instances.get(context);
+      if (cur) refreshInstance(cur);
+    }, FLASH_MS),
+  );
+}
+
+function flashAllEncoders(title: string, value: string): void {
+  for (const inst of instances.values()) {
+    if (inst.controller === "Encoder") {
+      flashEncoder(inst.context, title, value);
+    }
+  }
+}
+
+function currentPageLabel(): string {
+  const page = pageIndexWrap(Number(lrState.page ?? 0));
+  return KNOB_PAGES[page]?.label ?? "Page";
+}
+
+async function enqueueDial(context: string, ticks: number): Promise<void> {
+  if (!Number.isFinite(ticks)) return;
+  let slot = dialSlots.get(context);
+  if (!slot) {
+    slot = { pending: 0, running: false };
+    dialSlots.set(context, slot);
+  }
+  slot.pending += ticks;
+  if (slot.running) return;
+  slot.running = true;
+  try {
+    while (slot.pending !== 0) {
+      const delta = slot.pending;
+      slot.pending = 0;
+      await fire(context, delta);
+    }
+  } finally {
+    slot.running = false;
+    if (slot.pending !== 0) {
+      const leftover = slot.pending;
+      slot.pending = 0;
+      await enqueueDial(context, leftover);
+    }
+  }
+}
+
 async function applyEncoderGesture(
   inst: Instance,
   kind: "tap" | "hold",
@@ -341,47 +419,103 @@ async function applyEncoderGesture(
     ? normalizeLongPressAction(inst.settings.longPressAction)
     : tapActionFromSettings(inst.settings);
   if (action === "none") return;
-  if (action === "page.cycle") {
-    await firePage(1, inst.context);
-    return;
-  }
-  if (action === "toggle") {
-    await fireToggle(inst.context);
-    return;
-  }
   const def = actionByUuid(inst.uuid);
-  if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
-    await fireReset(inst.context);
-  } else if (def?.cmd === "lr.page.cycle") {
-    await fire(inst.context, 1);
-  } else if (def?.dialId) {
-    await fireReset(inst.context);
+  try {
+    if (action === "page.cycle") {
+      await firePage(1);
+      flashEncoder(inst.context, currentPageLabel(), "");
+      return;
+    }
+    if (action === "toggle") {
+      await fireToggle(inst.context);
+      const fb = def ? feedbackFor(def) : { title: "Toggle", value: "" };
+      flashEncoder(inst.context, fb.title, "Toggle");
+      return;
+    }
+    if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
+      await fireReset(inst.context);
+    } else if (def?.cmd === "lr.page.cycle") {
+      await fire(inst.context, 1);
+    } else if (def?.dialId) {
+      await fireReset(inst.context);
+    }
+    const fb = def ? feedbackFor(def) : { title: "Reset", value: "" };
+    flashEncoder(inst.context, fb.title, "Reset");
+  } catch {
+    flashEncoder(inst.context, "Failed", "");
+  }
+}
+
+function visibleSwipeAction(direction: "left" | "right"): SwipeAction {
+  const fallback = direction === "left"
+    ? config.swipeLeftAction
+    : config.swipeRightAction;
+  for (const inst of instances.values()) {
+    if (inst.controller !== "Encoder") continue;
+    const raw = direction === "left"
+      ? inst.settings.swipeLeftAction
+      : inst.settings.swipeRightAction;
+    if (raw !== undefined) {
+      return swipeActionFromSettings(inst.settings, direction, fallback);
+    }
+  }
+  return fallback;
+}
+
+async function executeSwipe(action: SwipeAction): Promise<void> {
+  switch (action) {
+    case "page.prev":
+      await firePage(-1);
+      return;
+    case "page.next":
+      await firePage(1);
+      return;
+    case "ps.undo":
+      applyState("photoshop", await sendAppCommand("photoshop", "ps.undo", {}));
+      return;
+    case "ps.redo":
+      applyState("photoshop", await sendAppCommand("photoshop", "ps.redo", {}));
+      return;
+    case "lr.photo.prev":
+      applyState(
+        "lightroom-classic",
+        await sendAppCommand("lightroom-classic", "lr.photo.previous", {}),
+      );
+      return;
+    case "lr.photo.next":
+      applyState(
+        "lightroom-classic",
+        await sendAppCommand("lightroom-classic", "lr.photo.next", {}),
+      );
+      return;
+    default:
+      return;
   }
 }
 
 async function onSwipe(direction: "left" | "right"): Promise<void> {
-  const action = direction === "left"
-    ? config.swipeLeftAction
-    : config.swipeRightAction;
-  const delta = swipeDelta(action);
-  if (delta === 0) return;
-  await firePage(delta);
+  const action = visibleSwipeAction(direction);
+  if (action === "none") return;
+  try {
+    await executeSwipe(action);
+    if (action === "page.prev" || action === "page.next") {
+      flashAllEncoders(currentPageLabel(), "");
+    } else {
+      const label = swipeActionLabel(action);
+      if (label) flashAllEncoders(label, "");
+    }
+  } catch {
+    flashAllEncoders("Failed", "");
+  }
 }
 
-async function firePage(delta: number, context?: string): Promise<void> {
-  try {
-    const data = await bridge.sendCommand(
-      "lightroom-classic",
-      "lr.page.cycle",
-      {
-        delta,
-      },
-    );
-    applyState("lightroom-classic", data);
-    if (context) od.showOk(context);
-  } catch {
-    if (context) od.showAlert(context);
-  }
+async function firePage(delta: number): Promise<void> {
+  const data = await bridge.sendCommand(
+    "lightroom-classic",
+    "lr.page.cycle",
+    { delta },
+  );
+  applyState("lightroom-classic", data);
 }
 
 async function fireToggle(context: string): Promise<void> {
@@ -389,41 +523,35 @@ async function fireToggle(context: string): Promise<void> {
   if (!inst) return;
   const def = actionByUuid(inst.uuid);
   if (!def) return;
-  try {
-    if (def.app === "lightroom-classic" && typeof def.slot === "number") {
-      const page = pageIndexWrap(Number(lrState.page ?? 0));
-      const id = paramForSlot(page, def.slot);
-      const spec = sliderById(id);
-      const values = (lrState.values as Record<string, number> | undefined) ??
-        {};
-      const raw = Number(values[id] ?? spec.reset);
-      const next = raw === spec.reset ? spec.max : spec.reset;
-      const data = await bridge.sendCommand(
-        "lightroom-classic",
-        "lr.slider.set",
-        {
-          slot: def.slot,
-          value: next,
-        },
-      );
-      applyState("lightroom-classic", data);
-    } else if (def.dialId) {
-      const spec = psDialById(def.dialId);
-      const raw = Number(psState[def.dialId] ?? spec.reset);
-      const next = raw === spec.reset ? spec.max : spec.reset;
-      const data = await sendAppCommand(
-        "photoshop",
-        `ps.${mapResetCmd(def.dialId)}`,
-        { value: next },
-      );
-      applyState("photoshop", data);
-    } else if (def.cmd === "lr.page.cycle") {
-      await firePage(1, context);
-      return;
-    }
-    od.showOk(context);
-  } catch {
-    od.showAlert(context);
+  if (def.app === "lightroom-classic" && typeof def.slot === "number") {
+    const page = pageIndexWrap(Number(lrState.page ?? 0));
+    const id = paramForSlot(page, def.slot);
+    const spec = sliderById(id);
+    const values = (lrState.values as Record<string, number> | undefined) ??
+      {};
+    const raw = Number(values[id] ?? spec.reset);
+    const next = raw === spec.reset ? spec.max : spec.reset;
+    const data = await bridge.sendCommand(
+      "lightroom-classic",
+      "lr.slider.set",
+      {
+        slot: def.slot,
+        value: next,
+      },
+    );
+    applyState("lightroom-classic", data);
+  } else if (def.dialId) {
+    const spec = psDialById(def.dialId);
+    const raw = Number(psState[def.dialId] ?? spec.reset);
+    const next = raw === spec.reset ? spec.max : spec.reset;
+    const data = await sendAppCommand(
+      "photoshop",
+      `ps.${mapResetCmd(def.dialId)}`,
+      { value: next },
+    );
+    applyState("photoshop", data);
+  } else if (def.cmd === "lr.page.cycle") {
+    await firePage(1);
   }
 }
 
@@ -432,16 +560,15 @@ async function fire(context: string, ticks: number | undefined): Promise<void> {
   if (!inst) return;
   const def = actionByUuid(inst.uuid);
   if (!def) {
-    od.showAlert(context);
+    alertKeyFailure(context);
     return;
   }
   const params = paramsForAction(def, inst.settings, ticks);
   try {
     const data = await sendAppCommand(def.app, def.cmd, params);
     applyState(def.app, data);
-    od.showOk(context);
   } catch {
-    od.showAlert(context);
+    alertKeyFailure(context);
   }
 }
 
@@ -450,26 +577,21 @@ async function fireReset(context: string): Promise<void> {
   if (!inst) return;
   const def = actionByUuid(inst.uuid);
   if (!def) return;
-  try {
-    if (def.app === "lightroom-classic" && typeof def.slot === "number") {
-      const data = await bridge.sendCommand(
-        "lightroom-classic",
-        "lr.slider.reset",
-        { slot: def.slot },
-      );
-      applyState("lightroom-classic", data);
-    } else if (def.dialId) {
-      const spec = psDialById(def.dialId);
-      const data = await sendAppCommand(
-        "photoshop",
-        `ps.${mapResetCmd(def.dialId)}`,
-        { value: spec.reset },
-      );
-      applyState("photoshop", data);
-    }
-    od.showOk(context);
-  } catch {
-    od.showAlert(context);
+  if (def.app === "lightroom-classic" && typeof def.slot === "number") {
+    const data = await bridge.sendCommand(
+      "lightroom-classic",
+      "lr.slider.reset",
+      { slot: def.slot },
+    );
+    applyState("lightroom-classic", data);
+  } else if (def.dialId) {
+    const spec = psDialById(def.dialId);
+    const data = await sendAppCommand(
+      "photoshop",
+      `ps.${mapResetCmd(def.dialId)}`,
+      { value: spec.reset },
+    );
+    applyState("photoshop", data);
   }
 }
 
@@ -534,14 +656,16 @@ function refreshInstance(inst: Instance): void {
   const def = actionByUuid(inst.uuid);
   if (!def) return;
   if (def.controllers.includes("Encoder") && inst.controller === "Encoder") {
-    const { title, value, percent } = feedbackFor(def);
+    const fb = feedbackFor(def);
+    const flash = flashes.get(inst.context);
+    const title = flash && Date.now() < flash.until ? flash.title : fb.title;
+    const value = flash && Date.now() < flash.until ? flash.value : fb.value;
     od.setFeedback(
       inst.context,
-      encoderFeedbackPayload(stripAppearance(), title, value, percent),
+      encoderFeedbackPayload(stripAppearance(), title, value, fb.percent),
     );
   } else {
-    const title = keyTitle(def);
-    if (title) od.setTitle(inst.context, title);
+    od.setTitle(inst.context, keyTitle(def));
   }
 }
 
@@ -581,13 +705,12 @@ function feedbackFor(
 function keyTitle(def: NonNullable<ReturnType<typeof actionByUuid>>): string {
   if (def.app === "photoshop" && def.tool) {
     const current = String(psState.tool ?? "");
-    return current === def.tool ? `• ${def.name}` : def.name;
+    return current === def.tool ? "•" : "";
   }
   if (def.uuid.endsWith("lr.page.cycle")) {
-    const page = pageIndexWrap(Number(lrState.page ?? 0));
-    return KNOB_PAGES[page]?.label ?? def.name;
+    return currentPageLabel();
   }
-  return def.name;
+  return staticKeyTitle(def.uuid);
 }
 
 function invokedDirectly(): boolean {

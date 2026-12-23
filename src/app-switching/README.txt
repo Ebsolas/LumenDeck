@@ -9,9 +9,15 @@ Install (no admin):
 
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File setup-app-switching.ps1
 
-Replace existing LumenDeck profile files:
+Replace existing LumenDeck profile files (needed after a plugin update;
+reinstalling the .sdPlugin zip does not refresh these JSON files):
 
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File setup-app-switching.ps1 -Force
+
+-Force copies each existing LumenDeck profile into
+lumendeck-app-switching-backup-<timestamp> under the OpenDeck dir, then
+overwrites the four LumenDeck JSON files. It does not merge key/knob edits
+you made in OpenDeck. Default.json is never touched. Restart OpenDeck after.
 
 Undo the applications.json mappings (profile files stay):
 

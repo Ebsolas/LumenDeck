@@ -21,6 +21,7 @@
       "reference/",
       "dist/",
       "build/",
+      "assets/",
       "**/*.md",
       "**/*.html",
       "**/*.css"

@@ -156,6 +156,7 @@ netTest("touchTap, dialDown fallback, and swipe UDP", async () => {
   }));
 
   const psState = defaultPsState();
+  const psCmds: string[] = [];
   let psAuthed = false;
   const tryPs = async () => {
     try {
@@ -165,6 +166,7 @@ netTest("touchTap, dialDown fallback, and swipe UDP", async () => {
           const msg = parseMessage(text);
           if (msg.type === "auth_ok") psAuthed = true;
           if (msg.type === "cmd") {
+            psCmds.push(msg.cmd);
             const result = dispatchPhotoshop(
               psState,
               msg.cmd,
@@ -257,6 +259,56 @@ netTest("touchTap, dialDown fallback, and swipe UDP", async () => {
     await new Promise((r) => setTimeout(r, 50));
   }
   assertEquals(pageCycles() > cyclesBefore, true, lrCmds.join(","));
+
+  const psContext = "n4test.main.Encoder.1.0";
+  const psAction = `${ACTION_PREFIX}.ps.dial.size`;
+  sock.send(JSON.stringify({
+    event: "willAppear",
+    action: psAction,
+    context: psContext,
+    device: "n4test",
+    payload: {
+      settings: {
+        tapAction: "reset",
+        longPressAction: "toggle",
+        swipeLeftAction: "ps.undo",
+        swipeRightAction: "ps.redo",
+      },
+      coordinates: { row: 0, column: 0 },
+      controller: "Encoder",
+    },
+  }));
+  await new Promise((r) => setTimeout(r, 150));
+  udp.send(
+    Buffer.from(
+      JSON.stringify({
+        v: 1,
+        src: "opendeck-akp05",
+        type: "swipe",
+        device: "n4test",
+        direction: "left",
+      }),
+    ),
+    cfg.stripSwipePort,
+    "127.0.0.1",
+  );
+  const untilUndo = Date.now() + 8000;
+  while (Date.now() < untilUndo && !psCmds.includes("ps.undo")) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assertEquals(psCmds.includes("ps.undo"), true, psCmds.join(","));
+  const untilFlash = Date.now() + 4000;
+  while (
+    Date.now() < untilFlash &&
+    !events.some((e) => e.includes("setFeedback") && e.includes("Undo"))
+  ) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assertEquals(
+    events.some((e) => e.includes("setFeedback") && e.includes("Undo")),
+    true,
+    events.join("\n"),
+  );
 
   sock.send(JSON.stringify({
     event: "dialDown",

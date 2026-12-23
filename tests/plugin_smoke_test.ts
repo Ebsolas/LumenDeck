@@ -191,7 +191,7 @@ async function pluginKeyRoundTrip(opts: SmokeOpts): Promise<void> {
   }));
 
   const until = Date.now() + 8000;
-  while (Date.now() < until && !events.some((e) => e.includes("showOk"))) {
+  while (Date.now() < until && !seenCmds.includes("ps.undo")) {
     await new Promise((r) => setTimeout(r, 50));
   }
   assertEquals(
@@ -201,7 +201,7 @@ async function pluginKeyRoundTrip(opts: SmokeOpts): Promise<void> {
   );
   assertEquals(
     events.some((e) => e.includes("showOk")),
-    true,
+    false,
     events.join("\n"),
   );
   assertEquals(seenCmds.includes("ps.undo"), true, seenCmds.join(","));

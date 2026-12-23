@@ -1,6 +1,44 @@
 export const PLUGIN_UUID = "com.lumendeck.adobe.sdPlugin";
 export const ACTION_PREFIX = "com.lumendeck.adobe";
 
+/** OpenDeck reconstructs relative profile images against %APPDATA%/opendeck. */
+export const PROFILE_IMAGE_PREFIX = `plugins/${PLUGIN_UUID}`;
+
+export function profileImage(icon: string): string {
+  return `${PROFILE_IMAGE_PREFIX}/${icon}.png`;
+}
+
+/**
+ * One-word OpenDeck titles kept on keys whose glyphs are ambiguous.
+ * Other keys ship with show=false and an empty title.
+ */
+export const KEY_OPENDECK_TITLES: Record<string, string> = {
+  "ps.adjust.curves": "Curves",
+  "ps.adjust.levels": "Levels",
+  "ps.adjust.hue": "Hue",
+  "ps.layer.mergeDown": "Down",
+  "ps.layer.mergeVisible": "Visible",
+  "ps.blend.cycle": "Blend",
+  "ps.action.run": "Action",
+};
+
+export function actionIdFromUuid(uuid: string): string {
+  const prefix = `${ACTION_PREFIX}.`;
+  return uuid.startsWith(prefix) ? uuid.slice(prefix.length) : uuid;
+}
+
+export function staticKeyTitle(uuid: string): string {
+  return KEY_OPENDECK_TITLES[actionIdFromUuid(uuid)] ?? "";
+}
+
+export function keyKeepsTitle(uuid: string): boolean {
+  const id = actionIdFromUuid(uuid);
+  if (KEY_OPENDECK_TITLES[id]) return true;
+  if (id === "lr.page.cycle") return true;
+  if (id.startsWith("ps.tool.")) return true;
+  return false;
+}
+
 export type AppKind = "photoshop" | "lightroom-classic";
 export type ControllerKind = "Keypad" | "Encoder";
 

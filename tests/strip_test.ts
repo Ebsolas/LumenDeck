@@ -12,6 +12,7 @@ import {
   parseSwipeDatagram,
   solidColorDataUrl,
   stripLayoutPath,
+  swipeActionFromSettings,
   swipeDelta,
   tapActionFromSettings,
 } from "../src/shared/strip.ts";
@@ -94,15 +95,40 @@ Deno.test("tapAction falls back to legacy pressAction", () => {
   );
 });
 
+Deno.test("per-encoder swipe falls back to global", () => {
+  assertEquals(
+    swipeActionFromSettings({}, "left", "page.prev"),
+    "page.prev",
+  );
+  assertEquals(
+    swipeActionFromSettings(
+      { swipeLeftAction: "ps.undo" },
+      "left",
+      "page.prev",
+    ),
+    "ps.undo",
+  );
+  assertEquals(
+    swipeActionFromSettings({ swipeLeftAction: "" }, "left", "page.prev"),
+    "page.prev",
+  );
+});
+
 Deno.test("long press and swipe actions clamp", () => {
   assertEquals(normalizeLongPressAction(undefined), "page.cycle");
   assertEquals(normalizeLongPressAction("none"), "none");
   assertEquals(normalizeLongPressAction("nope"), "page.cycle");
   assertEquals(normalizeSwipeAction("page.prev", "page.next"), "page.prev");
   assertEquals(normalizeSwipeAction("nope", "page.next"), "page.next");
+  assertEquals(normalizeSwipeAction("ps.undo", "page.prev"), "ps.undo");
+  assertEquals(
+    normalizeSwipeAction("lr.photo.next", "page.next"),
+    "lr.photo.next",
+  );
   assertEquals(swipeDelta("page.prev"), -1);
   assertEquals(swipeDelta("page.next"), 1);
   assertEquals(swipeDelta("none"), 0);
+  assertEquals(swipeDelta("ps.undo"), 0);
 });
 
 Deno.test("swipe datagram parser", () => {
