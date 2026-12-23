@@ -65,6 +65,10 @@ function main(): void {
     path.join(pluginRoot, "layouts"),
   );
   fs.mkdirSync(path.join(pluginRoot, "bin"), { recursive: true });
+  fs.copyFileSync(
+    path.join(ROOT, "src/plugin/ps-com-helper.ps1"),
+    path.join(pluginRoot, "bin", "ps-com-helper.ps1"),
+  );
 
   const bundle = spawnSync("deno", [
     "run",

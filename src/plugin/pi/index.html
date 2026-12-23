@@ -65,7 +65,12 @@
     <div id="global">
       <label>Pairing token (read-only)</label>
       <input id="token" readonly />
-      <label>Photoshop WebSocket port</label>
+      <label>Photoshop backend</label>
+      <select id="photoshopBackend">
+        <option value="com">COM (no UXP panel)</option>
+        <option value="uxp">UXP WebSocket panel</option>
+      </select>
+      <label>Photoshop WebSocket port (UXP fallback)</label>
       <input id="photoshopPort" type="number" />
       <label>Lightroom TCP port (plugin listens)</label>
       <input id="lightroomPort" type="number" />
@@ -103,8 +108,10 @@
       <input id="stripSwipePort" type="number" />
       <p class="hint">Config file: <code id="configPath"></code></p>
       <p class="hint">
-        Port changes restart the bridge listeners immediately. Photoshop UXP
-        still only allows port 19841 unless you also edit the UXP
+        Port changes restart the bridge listeners immediately. COM is the
+        default Photoshop path on Windows and does not use port 19841 or a
+        UXP panel. The UXP WebSocket fallback still only allows port 19841
+        unless you also edit the UXP
         <code>manifest.json</code> network domains. Strip layout and colors
         apply to encoder cells immediately. Empty color fields keep the
         current look. Patched akp05 0.12.0-lumen1 sends strip taps as
@@ -162,6 +169,7 @@
               event: "setGlobalSettings",
               context: id,
               payload: {
+                photoshopBackend: document.getElementById("photoshopBackend").value,
                 photoshopPort: Number(document.getElementById("photoshopPort").value),
                 lightroomPort: Number(document.getElementById("lightroomPort").value),
                 lightroomListenPort: Number(document.getElementById("lightroomListenPort").value),
@@ -182,7 +190,7 @@
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });
-        ["photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort"].forEach(function (k) {
+        ["photoshopBackend", "photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
         });
         ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage"].forEach(function (k) {
@@ -193,6 +201,7 @@
           if (data.event === "didReceiveGlobalSettings") {
             const s = data.payload.settings || {};
             document.getElementById("token").value = s.token || "";
+            document.getElementById("photoshopBackend").value = s.photoshopBackend || "com";
             document.getElementById("photoshopPort").value = s.photoshopPort || 19841;
             document.getElementById("lightroomPort").value = s.lightroomPort || 19842;
             document.getElementById("lightroomListenPort").value = s.lightroomListenPort || 19843;

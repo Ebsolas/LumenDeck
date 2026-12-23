@@ -68,10 +68,12 @@ export class BridgeHub {
 
   async start(): Promise<void> {
     this.#closed = false;
-    this.#wsServer = await listenWs(
-      this.#config.photoshopPort,
-      (ws) => this.#onPsSocket(ws),
-    );
+    if (this.#config.photoshopBackend === "uxp") {
+      this.#wsServer = await listenWs(
+        this.#config.photoshopPort,
+        (ws) => this.#onPsSocket(ws),
+      );
+    }
     await this.#listenLr();
     this.#connectLrCommands();
   }

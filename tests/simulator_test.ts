@@ -80,6 +80,7 @@ netTest(
     const cfgDir = path.join(tmp, "cfg");
     fs.mkdirSync(cfgDir);
     const cfg = emptyConfig();
+    cfg.photoshopBackend = "uxp";
     cfg.token = "simulator-test-token-do-not-leak-0123456789abcdef";
     cfg.photoshopPort = await freePort();
     cfg.lightroomPort = await freePort();

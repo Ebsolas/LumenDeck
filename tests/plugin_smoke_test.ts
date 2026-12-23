@@ -61,6 +61,7 @@ async function pluginKeyRoundTrip(opts: SmokeOpts): Promise<void> {
   fs.mkdirSync(cwd);
   fs.mkdirSync(cfgDir);
   const cfg = emptyConfig();
+  cfg.photoshopBackend = "uxp";
   const psPort = await freePort();
   cfg.photoshopPort = psPort;
   cfg.lightroomPort = await freePort();

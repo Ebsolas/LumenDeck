@@ -17,8 +17,11 @@ import {
   type SwipeAction,
 } from "./strip.ts";
 
+export type PhotoshopBackend = "com" | "uxp";
+
 export type LumenConfig = {
   token: string;
+  photoshopBackend: PhotoshopBackend;
   photoshopPort: number;
   lightroomPort: number;
   lightroomListenPort: number;
@@ -60,9 +63,21 @@ export function generateToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
 
+export function resolvePhotoshopBackend(
+  raw: unknown,
+  platform: string = process.platform,
+  env: string | undefined = process.env.LUMENDECK_PS_BACKEND,
+): PhotoshopBackend {
+  const fromEnv = typeof env === "string" ? env.trim().toLowerCase() : "";
+  if (fromEnv === "com" || fromEnv === "uxp") return fromEnv;
+  if (raw === "com" || raw === "uxp") return raw;
+  return platform === "win32" ? "com" : "uxp";
+}
+
 export function emptyConfig(): LumenConfig {
   return {
     token: generateToken(),
+    photoshopBackend: resolvePhotoshopBackend(undefined),
     photoshopPort: defaults.photoshopPort,
     lightroomPort: defaults.lightroomPort,
     lightroomListenPort: defaults.lightroomListenPort,
@@ -105,6 +120,7 @@ export function normalizeConfig(raw: Partial<LumenConfig>): LumenConfig {
     token: typeof raw.token === "string" && raw.token.length >= 16
       ? raw.token
       : base.token,
+    photoshopBackend: resolvePhotoshopBackend(raw.photoshopBackend),
     photoshopPort: port(raw.photoshopPort, base.photoshopPort),
     lightroomPort: port(raw.lightroomPort, base.lightroomPort),
     lightroomListenPort: port(

@@ -50,6 +50,7 @@ netTest("touchTap, dialDown fallback, and swipe UDP", async () => {
   fs.mkdirSync(cwd);
   fs.mkdirSync(cfgDir);
   const cfg = emptyConfig();
+  cfg.photoshopBackend = "uxp";
   cfg.photoshopPort = await freePort();
   cfg.lightroomPort = await freePort();
   cfg.lightroomListenPort = await freePort();

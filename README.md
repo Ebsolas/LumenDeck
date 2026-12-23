@@ -1,6 +1,6 @@
 # LumenDeck v1
 
-OpenDeck plugin plus Photoshop (UXP) and Lightroom Classic (Lua) bridges so a **VSDInside N4 Pro** (Ajazz AKP05 / Mirabox N4 family, OpenDeck device namespace `n4`) can drive Adobe apps on Windows.
+OpenDeck plugin plus Photoshop (Windows COM by default) and Lightroom Classic (Lua) bridges so a **VSDInside N4 Pro** (Ajazz AKP05 / Mirabox N4 family, OpenDeck device namespace `n4`) can drive Adobe apps on Windows. Photoshop does not need a UXP panel, UXP Developer Tool, or developer mode.
 
 Hardware used in the default layouts: **10 LCD keys** (2×5, 112×112 px), **4 push-and-turn knobs**, **800×130 touch strip as encoder feedback** (not an Infobar action slot).
 
@@ -9,6 +9,7 @@ Hardware used in the default layouts: **10 LCD keys** (2×5, 112×112 px), **4 p
 Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 
 - Protocol framing, auth (bad/missing token rejected), loopback bind
+- Photoshop COM backend selection, ExtendScript command plans, helper JSON framing, not-running / crash restart / timeouts (fake helper; no Photoshop)
 - Command mapping for every catalog feature
 - Slider/dial clamping and Lightroom knob pages
 - Lua modules under luajit with a stubbed `Lr*` API
@@ -21,7 +22,8 @@ Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 
 Untested on real hardware / Adobe:
 
-- Photoshop UXP `batchPlay` descriptors inside Photoshop
+- Photoshop COM `DoJavaScript` / attach to a live `Photoshop.Application`
+- Photoshop UXP `batchPlay` descriptors inside Photoshop (UXP fallback)
 - Lightroom Classic `LrSocket` / `LrDevelopController` inside Lightroom
 - OpenDeck install-from-file on Windows, encoder LCD feedback on the N4 Pro strip
 - Native `lumendeck.exe` on Windows (Linux compile of the same source is smoke-tested; the PE is produced with `deno compile --target x86_64-pc-windows-msvc`)
@@ -33,7 +35,8 @@ All listeners bind **127.0.0.1 only**. Clients must send a per-install token as 
 
 | Role | Default | Transport |
 | --- | --- | --- |
-| Photoshop bridge | `19841` | WebSocket `ws://127.0.0.1:19841` |
+| Photoshop COM (Windows default) | none | Helper process, newline JSON on stdin/stdout. Port 19841 is not bound. |
+| Photoshop UXP fallback | `19841` | WebSocket `ws://127.0.0.1:19841` when `photoshopBackend` is `uxp` |
 | Lightroom Classic → deck (state / results) | `19842` | TCP, newline JSON. Plugin listens. LR `LrSocket` mode `send` connects. |
 | Deck → Lightroom Classic (commands) | `19843` | TCP, newline JSON. LR `LrSocket` mode `receive` listens. Plugin connects. |
 
@@ -45,11 +48,14 @@ Config (created on first plugin start):
 ```json
 {
   "token": "<64 hex chars>",
+  "photoshopBackend": "com",
   "photoshopPort": 19841,
   "lightroomPort": 19842,
   "lightroomListenPort": 19843
 }
 ```
+
+`photoshopBackend` is `"com"` or `"uxp"`. Default is `"com"` on Windows and `"uxp"` elsewhere. Missing key on an old file is fine (same defaults). Env `LUMENDECK_PS_BACKEND=com|uxp` overrides.
 
 First client message:
 
@@ -65,13 +71,11 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 2. **Node.js 20+ LTS** is required if you use the `.cjs` plugin entry (`CodePath`). If `bin/lumendeck.exe` is present, OpenDeck uses `CodePathWin` and Node is not required for the deck plugin.
 3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`.
 4. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\` exists. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
-5. **Photoshop UXP**
-   - Folder load: Adobe UXP Developer Tool → Add plugin → `com.lumendeck.photoshop/` (manifest v5) → Load.
-   - Or rename/install `com.lumendeck.photoshop.ccx` (zip with `manifest.json` at the root). Offline `.ccx` sideload still needs the UXP toolchain or Creative Cloud depending on your PS version.
-   - **Open the LumenDeck panel** so the bridge starts: Photoshop **Plugins → LumenDeck** (or Window → Plugins → LumenDeck, depending on your PS version). A command-only plugin does not run until you invoke a command; this build uses a panel entrypoint that connects when the panel loads.
-   - Paste the pairing token from the OpenDeck property inspector (or `%APPDATA%\LumenDeck\config.json`) into the panel field and click **Save & Connect**. The token is stored in the plugin data folder as `pairing.json` and in `localStorage`.
-   - Status should read **Connected**. Use **Plugins → LumenDeck: Reconnect** or the panel Reconnect button if the deck plugin restarts.
-   - Optional: the data folder is Photoshop's UXP plugin data directory (`storage.localFileSystem.getDataFolder()`). On Windows you can also paste a `pairing.json` there; opening the panel and using the token field is the supported path.
+5. **Photoshop (COM, default on Windows)**
+   - Start Photoshop yourself. LumenDeck never launches it.
+   - No UXP panel, no UXP Developer Tool, no developer mode, no Photoshop-side files.
+   - If Photoshop is not running, a key or knob shows the usual alert (same as a disconnected bridge) and does not crash the plugin.
+   - To use the old UXP WebSocket panel instead: set `"photoshopBackend": "uxp"` in `%APPDATA%\LumenDeck\config.json` or the property inspector, then load `com.lumendeck.photoshop/` (or the `.ccx`) in UXP Developer Tool, open **Plugins → LumenDeck**, and paste the pairing token. That path binds `ws://127.0.0.1:19841`.
 6. **Lightroom Classic**
    - File → Plug-in Manager → Add → `LumenDeck.lrplugin` (or unzip `LumenDeck.lrplugin.zip`).
    - The Lua plugin reads `%APPDATA%\LumenDeck\config.json`. Enable the plugin and restart Lightroom if sockets do not connect.
@@ -83,9 +87,9 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
 ## Configure
 
-- Ports and token: OpenDeck property inspector on any LumenDeck action. Changing `photoshopPort`, `lightroomPort`, or `lightroomListenPort` **restarts the bridge listeners immediately**. The PI will not show a new port while the old one is still bound.
+- Ports, token, and Photoshop backend: OpenDeck property inspector on any LumenDeck action. Changing `photoshopBackend`, `photoshopPort`, `lightroomPort`, or `lightroomListenPort` **restarts the bridge listeners immediately**. The PI will not show a new port while the old one is still bound.
 - You can also edit `config.json` and restart the OpenDeck plugin.
-- The Photoshop UXP manifest allows `ws://127.0.0.1:19841` and `ws://localhost:19841` only. Changing the Photoshop port also requires editing `manifest.json` `requiredPermissions.network.domains`.
+- COM mode does not listen on 19841. The Photoshop UXP fallback still only allows `ws://127.0.0.1:19841` and `ws://localhost:19841` unless you also edit the UXP `manifest.json` `requiredPermissions.network.domains`.
 - Packaged OpenDeck plugin: `CodePathWin` = `bin/lumendeck.exe`, `CodePath` = `bin/plugin.cjs`.
 - Photoshop **Run Action**: set action set + action name in the PI.
 - Lightroom **Apply Preset**: set the preset name in the PI.
@@ -161,7 +165,7 @@ Open `http://127.0.0.1:19840` (loopback only). Flags: `--ui-port`, `--log`, `--c
 
 The UI does not expose the pairing token. Other web pages cannot drive it: Origin allowlist, CSRF header plus HttpOnly SameSite cookie, no CORS, `X-Frame-Options: DENY`.
 
-Start the OpenDeck LumenDeck plugin first so the simulator can connect. Photoshop and Lightroom should be closed, or they will compete for the same ports.
+Start the OpenDeck LumenDeck plugin first so the simulator can connect. The simulator speaks the UXP WebSocket protocol, so set `"photoshopBackend": "uxp"` (or `LUMENDECK_PS_BACKEND=uxp`) while using it. Photoshop and Lightroom should be closed, or they will compete for the same ports.
 
 ## N4 Pro knob RGB
 
@@ -191,6 +195,18 @@ v0.12.0 sends LED HID **only** when Static `colors` is set. `brightness = 0` wit
 **LumenDeck cannot drive the LEDs** without a patch to the device plugin. OpenDeck `sendToPlugin` only goes from a property inspector to its own plugin; device plugins hold the HID handle. LumenDeck has no channel to `SETLB` / `LBLIG`.
 
 **OpenDeck exit:** when OpenDeck shuts down, akp05 sends the device a disconnect/sleep sequence. Firmware then shows **hardcoded red** on all knobs (documented by the device plugin; the plugin does not write red RGB itself).
+
+## Photoshop COM backend
+
+On Windows the plugin starts `bin/ps-com-helper.ps1` with built-in Windows PowerShell 5.1 (`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass`). The helper attaches to a **running** `Photoshop.Application` (Running Object Table / `GetActiveObject`) and never calls `CreateObject` / `New-Object -ComObject`. Commands are ExtendScript via `DoJavaScript`. State for knobs and the strip is read after each command and about once a second while Photoshop is running.
+
+| Setting | Values | Where |
+| --- | --- | --- |
+| `photoshopBackend` | `com` (default on Windows) or `uxp` | `%APPDATA%\LumenDeck\config.json`, property inspector, or `LUMENDECK_PS_BACKEND` |
+
+If Photoshop is quit, the helper reports `not running` and the plugin shows an alert on the key. When Photoshop starts again, the next poll attaches. The helper is restarted with backoff if it exits.
+
+No Photoshop add-on is installed. The UXP panel remains in the ISO for the optional `uxp` fallback.
 
 ## Packaging on this machine
 

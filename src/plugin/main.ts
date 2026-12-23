@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import dgram from "node:dgram";
 import { type OdEvent, OpenDeckClient, parseArgv } from "./opendeck.ts";
 import { BridgeHub } from "./bridge.ts";
+import { PhotoshopComClient } from "./ps-com.ts";
 import * as path from "node:path";
 import {
   loadOrCreateConfig,
@@ -51,6 +52,7 @@ let psState: Record<string, unknown> = {};
 let lrState: Record<string, unknown> = {};
 let od: OpenDeckClient;
 let bridge: BridgeHub;
+let psCom: PhotoshopComClient | null = null;
 let config: LumenConfig;
 let configFilePath = "";
 let eventChain: Promise<void> = Promise.resolve();
@@ -59,6 +61,7 @@ let swipeSock: dgram.Socket | null = null;
 function pushGlobalSettings(): void {
   od.setGlobalSettings({
     token: config.token,
+    photoshopBackend: config.photoshopBackend,
     photoshopPort: config.photoshopPort,
     lightroomPort: config.lightroomPort,
     lightroomListenPort: config.lightroomListenPort,
@@ -133,6 +136,7 @@ export async function run(
     },
   });
   await bridge.start();
+  await startPhotoshopBackend();
   startSwipeListener();
 
   od.onEvent = (ev) => {
@@ -202,6 +206,10 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       if (!s) break;
       const next = normalizeConfig({
         ...config,
+        photoshopBackend: s.photoshopBackend === "com" ||
+            s.photoshopBackend === "uxp"
+          ? s.photoshopBackend
+          : config.photoshopBackend,
         photoshopPort: typeof s.photoshopPort === "number"
           ? s.photoshopPort
           : config.photoshopPort,
@@ -239,6 +247,7 @@ async function handleEvent(ev: OdEvent): Promise<void> {
           config.swipeRightAction,
         ),
       });
+      const backendChanged = next.photoshopBackend !== config.photoshopBackend;
       const portsChanged = next.photoshopPort !== config.photoshopPort ||
         next.lightroomPort !== config.lightroomPort ||
         next.lightroomListenPort !== config.lightroomListenPort;
@@ -252,7 +261,7 @@ async function handleEvent(ev: OdEvent): Promise<void> {
         next.swipeLeftAction !== config.swipeLeftAction ||
         next.swipeRightAction !== config.swipeRightAction ||
         swipePortChanged;
-      if (!portsChanged && !stripChanged) break;
+      if (!portsChanged && !stripChanged && !backendChanged) break;
       config = next;
       saveConfig(config, path.dirname(configFilePath));
       try {
@@ -264,11 +273,12 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       } catch {
         // ignore
       }
-      if (portsChanged) {
+      if (portsChanged || backendChanged) {
         try {
           await bridge.rebind(config);
+          await startPhotoshopBackend();
           od.logMessage(
-            `bridge rebound ps=${config.photoshopPort} lr=${config.lightroomPort} lrListen=${config.lightroomListenPort}`,
+            `bridge rebound backend=${config.photoshopBackend} ps=${config.photoshopPort} lr=${config.lightroomPort} lrListen=${config.lightroomListenPort}`,
           );
         } catch (err) {
           od.logMessage(
@@ -401,7 +411,7 @@ async function fireToggle(context: string): Promise<void> {
       const spec = psDialById(def.dialId);
       const raw = Number(psState[def.dialId] ?? spec.reset);
       const next = raw === spec.reset ? spec.max : spec.reset;
-      const data = await bridge.sendCommand(
+      const data = await sendAppCommand(
         "photoshop",
         `ps.${mapResetCmd(def.dialId)}`,
         { value: next },
@@ -427,7 +437,7 @@ async function fire(context: string, ticks: number | undefined): Promise<void> {
   }
   const params = paramsForAction(def, inst.settings, ticks);
   try {
-    const data = await bridge.sendCommand(def.app, def.cmd, params);
+    const data = await sendAppCommand(def.app, def.cmd, params);
     applyState(def.app, data);
     od.showOk(context);
   } catch {
@@ -450,7 +460,7 @@ async function fireReset(context: string): Promise<void> {
       applyState("lightroom-classic", data);
     } else if (def.dialId) {
       const spec = psDialById(def.dialId);
-      const data = await bridge.sendCommand(
+      const data = await sendAppCommand(
         "photoshop",
         `ps.${mapResetCmd(def.dialId)}`,
         { value: spec.reset },
@@ -461,6 +471,36 @@ async function fireReset(context: string): Promise<void> {
   } catch {
     od.showAlert(context);
   }
+}
+
+async function startPhotoshopBackend(): Promise<void> {
+  if (psCom) {
+    await psCom.stop();
+    psCom = null;
+  }
+  if (config.photoshopBackend !== "com") return;
+  psCom = new PhotoshopComClient({
+    handlers: {
+      onState: (data) => {
+        psState = { ...psState, ...data };
+        refreshAll();
+      },
+      onLog: (message) => od.logMessage(message),
+    },
+  });
+  psCom.start();
+}
+
+async function sendAppCommand(
+  app: AppKind,
+  cmd: string,
+  params: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (app === "photoshop" && config.photoshopBackend === "com") {
+    if (!psCom) throw new Error("photoshop is not running");
+    return await psCom.sendCommand(cmd, params);
+  }
+  return await bridge.sendCommand(app, cmd, params);
 }
 
 function mapResetCmd(dialId: string): string {
