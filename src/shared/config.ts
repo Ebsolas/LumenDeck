@@ -85,7 +85,7 @@ export function emptyConfig(): LumenConfig {
     stripTextColor: "",
     stripBarFillColor: "",
     stripBarBackgroundColor: "",
-    stripBackgroundColor: "",
+    stripBackgroundColor: "#14161a",
     stripBackgroundImage: "",
     stripSwipePort: DEFAULT_STRIP_SWIPE_PORT,
     swipeLeftAction: DEFAULT_SWIPE_LEFT,
@@ -134,7 +134,10 @@ export function normalizeConfig(raw: Partial<LumenConfig>): LumenConfig {
       raw.stripBarBackgroundColor,
       "",
     ),
-    stripBackgroundColor: normalizeHexColor(raw.stripBackgroundColor, ""),
+    stripBackgroundColor: normalizeHexColor(
+      raw.stripBackgroundColor,
+      base.stripBackgroundColor,
+    ),
     stripBackgroundImage: normalizeBackgroundImage(
       raw.stripBackgroundImage,
       "",

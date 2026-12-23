@@ -5,8 +5,8 @@ import {
   KEY_OPENDECK_TITLES,
   PROFILE_IMAGE_PREFIX,
 } from "../src/shared/catalog.ts";
-import { makeIcon } from "../src/shared/png.ts";
-import { ICON_SPECS } from "../scripts/icon_svgs.ts";
+import { decodePng, encodePng, makeIcon } from "../src/shared/png.ts";
+import { ICON_SPECS, svgFor } from "../scripts/icon_svgs.ts";
 import defaults from "../data/defaults.json" with { type: "json" };
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -93,6 +93,56 @@ Deno.test("kept OpenDeck titles are one word", () => {
     assertEquals(title.includes(" "), false, `${id} ${title}`);
     assertEquals(title.length > 0, true, id);
   }
+});
+
+Deno.test("every key and encoder state is bottom-aligned on #14161a", () => {
+  for (const [name, build] of Object.entries(PROFILES)) {
+    const p = build();
+    const slots = [...p.keys, ...p.sliders];
+    for (const slot of slots) {
+      if (!slot) continue;
+      const states = [...slot.states, ...slot.action.states];
+      for (const state of states) {
+        assertEquals(
+          state.alignment,
+          "bottom",
+          `${name} ${slot.action.uuid} alignment`,
+        );
+        assertEquals(
+          state.background_colour,
+          "#14161a",
+          `${name} ${slot.action.uuid} background_colour`,
+        );
+      }
+    }
+  }
+});
+
+Deno.test("glyph SVGs have no baked tile or accent bar", () => {
+  for (const spec of ICON_SPECS) {
+    const svg = svgFor(spec);
+    assertEquals(
+      svg.includes('fill="#14161a"'),
+      false,
+      `${spec.file} baked tile`,
+    );
+    assertEquals(svg.includes('y="103"'), false, `${spec.file} accent bar`);
+  }
+});
+
+Deno.test("encodePng round-trip keeps transparent pixels", () => {
+  const rgba = new Uint8Array(4 * 4 * 4);
+  rgba[0] = 255;
+  rgba[1] = 255;
+  rgba[2] = 255;
+  rgba[3] = 255;
+  rgba[7] = 0;
+  const png = encodePng(4, 4, rgba);
+  const decoded = decodePng(png);
+  assertEquals(decoded.width, 4);
+  assertEquals(decoded.height, 4);
+  assertEquals(decoded.rgba[3], 255);
+  assertEquals(decoded.rgba[7], 0);
 });
 
 Deno.test("shipped encoder settings include strip tap and swipe", () => {

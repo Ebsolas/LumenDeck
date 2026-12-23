@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { encodePng } from "./png.ts";
+import { backgroundFeedback, type StripAppearance } from "./strip.ts";
 import {
   ALL_SLIDER_IDS,
   psDialById,
@@ -607,6 +608,7 @@ export function menuFeedbackPayload(
   list: string[],
   highlight: number,
   app: AppKind,
+  appearance?: StripAppearance,
 ): Record<string, unknown> {
   const win = glyphWindow(list, highlight);
   const iconOf = (id: string | undefined) => {
@@ -623,6 +625,7 @@ export function menuFeedbackPayload(
   };
   payload.left = iconOf(win.left);
   payload.right = iconOf(win.right);
+  if (appearance) Object.assign(payload, backgroundFeedback(appearance));
   return payload;
 }
 

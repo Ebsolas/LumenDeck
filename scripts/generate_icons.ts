@@ -5,13 +5,21 @@ import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, KEY_OPENDECK_TITLES } from "../src/shared/catalog.ts";
-import { contactSheetSvg, ICON_SPECS, svgFor, TILE_SIZE } from "./icon_svgs.ts";
+import {
+  contactSheetSvg,
+  ICON_SPECS,
+  svgFor,
+  TILE_SIZE,
+  transparencyProofSheetSvg,
+} from "./icon_svgs.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SVG_DIR = path.join(ROOT, "assets", "icons-src");
+const CUSTOM_DIR = path.join(ROOT, "assets", "icons-custom");
 const CONTACT_DIR = "<local-path>/polish-1";
 const STRIP_MOCK_DIR = "<local-path>/polish-1b";
 const PICKER_MOCK_DIR = "<local-path>/polish-2";
+const POLISH3_DIR = "<local-path>/polish-3";
 
 const PS_STRIP_SECTIONS: Array<{ file: string; title: string; value: string }> =
   [
@@ -53,29 +61,70 @@ function renderSvg(
   }
 }
 
-export function writeSvgSources(dir = SVG_DIR): string[] {
+export type IconWriteOpts = {
+  svgDir?: string;
+  customDir?: string;
+  overwriteSvgs?: boolean;
+};
+
+export function overwriteSvgsRequested(env = process.env): boolean {
+  return env.LUMENDECK_OVERWRITE_SVGS === "1";
+}
+
+export function writeSvgSources(
+  dir = SVG_DIR,
+  overwrite = overwriteSvgsRequested(),
+): string[] {
   fs.mkdirSync(dir, { recursive: true });
   const written: string[] = [];
   for (const spec of ICON_SPECS) {
     const file = path.join(dir, `${spec.file}.svg`);
+    if (!overwrite && fs.existsSync(file)) continue;
     fs.writeFileSync(file, svgFor(spec));
     written.push(file);
   }
   return written;
 }
 
-export function writeIcons(dir: string): string[] {
+export function writeIcons(dir: string, opts: IconWriteOpts = {}): string[] {
   const bin = rsvg();
-  writeSvgSources();
+  const svgDir = opts.svgDir ?? SVG_DIR;
+  const customDir = opts.customDir ?? CUSTOM_DIR;
+  const overwrite = opts.overwriteSvgs ?? overwriteSvgsRequested();
+  writeSvgSources(svgDir, overwrite);
   fs.mkdirSync(dir, { recursive: true });
   const written: string[] = [];
   for (const spec of ICON_SPECS) {
-    const svg = path.join(SVG_DIR, `${spec.file}.svg`);
     const png = path.join(dir, `${spec.file}.png`);
-    renderSvg(bin, svg, png, TILE_SIZE);
+    const src = resolveIconRenderSource(spec.file, svgDir, customDir);
+    if (src.kind === "custom-png") {
+      fs.copyFileSync(src.path, png);
+    } else {
+      if (src.kind === "src-svg" && !fs.existsSync(src.path)) {
+        const spec2 = ICON_SPECS.find((s) => s.file === spec.file);
+        if (spec2) fs.writeFileSync(src.path, svgFor(spec2));
+      }
+      renderSvg(bin, src.path, png, TILE_SIZE);
+    }
     written.push(png);
   }
   return written;
+}
+
+export function resolveIconRenderSource(
+  file: string,
+  svgDir: string,
+  customDir: string,
+): { kind: "custom-png" | "custom-svg" | "src-svg"; path: string } {
+  const customPng = path.join(customDir, `${file}.png`);
+  if (fs.existsSync(customPng)) {
+    return { kind: "custom-png", path: customPng };
+  }
+  const customSvg = path.join(customDir, `${file}.svg`);
+  if (fs.existsSync(customSvg)) {
+    return { kind: "custom-svg", path: customSvg };
+  }
+  return { kind: "src-svg", path: path.join(svgDir, `${file}.svg`) };
 }
 
 export function writeUxpIcon(dir: string): string {
@@ -101,7 +150,52 @@ export function writePluginAssets(pluginRoot: string): string[] {
   if (fs.existsSync(PICKER_MOCK_DIR)) {
     written.push(...writePickerMocks(PICKER_MOCK_DIR));
   }
+  if (fs.existsSync(POLISH3_DIR)) {
+    written.push(...writeTransparencyContactSheet(POLISH3_DIR));
+    written.push(writeSvgZip(POLISH3_DIR));
+  }
   return written;
+}
+
+export function writeTransparencyContactSheet(outDir: string): string[] {
+  fs.mkdirSync(outDir, { recursive: true });
+  writeSvgSources();
+  const bin = rsvg();
+  const tmp = path.join(os.tmpdir(), "lumendeck-contact-t");
+  fs.mkdirSync(tmp, { recursive: true });
+  const svgPath = path.join(tmp, "icon-contact-sheet.svg");
+  fs.writeFileSync(svgPath, transparencyProofSheetSvg(ICON_SPECS));
+  const pngPath = path.join(outDir, "icon-contact-sheet.png");
+  const r = spawnSync(bin, ["-o", pngPath, svgPath], { encoding: "utf8" });
+  if (r.status !== 0) {
+    throw new Error(`transparency contact sheet: ${r.stderr || r.stdout}`);
+  }
+  return [pngPath];
+}
+
+export function writeSvgZip(
+  outDir: string,
+  svgDir = SVG_DIR,
+): string {
+  fs.mkdirSync(outDir, { recursive: true });
+  writeSvgSources(svgDir);
+  const zipPath = path.join(outDir, "lumendeck-icons-svg.zip");
+  if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+  const names = ICON_SPECS.map((s) => `${s.file}.svg`);
+  const r = spawnSync("zip", ["-q", zipPath, ...names], {
+    cwd: svgDir,
+    encoding: "utf8",
+  });
+  if (r.status !== 0) {
+    const r2 = spawnSync("bsdtar", ["-a", "-cf", zipPath, ...names], {
+      cwd: svgDir,
+      encoding: "utf8",
+    });
+    if (r2.status !== 0) {
+      throw new Error(`svg zip failed: ${r.stderr || r2.stderr}`);
+    }
+  }
+  return zipPath;
 }
 
 function titleByFile(): Record<string, string> {
@@ -412,4 +506,8 @@ if ((import.meta as { main?: boolean }).main) {
   if (fs.existsSync(CONTACT_DIR)) writeContactSheets(CONTACT_DIR);
   if (fs.existsSync(STRIP_MOCK_DIR)) writeStripMocks(STRIP_MOCK_DIR);
   if (fs.existsSync(PICKER_MOCK_DIR)) writePickerMocks(PICKER_MOCK_DIR);
+  if (fs.existsSync(POLISH3_DIR)) {
+    writeTransparencyContactSheet(POLISH3_DIR);
+    writeSvgZip(POLISH3_DIR);
+  }
 }

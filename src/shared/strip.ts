@@ -292,11 +292,38 @@ export function encoderFeedbackPayload(
       payload.indicator = p;
     }
   }
-  if (appearance.backgroundImage) {
-    payload.background = appearance.backgroundImage;
-  } else if (appearance.backgroundColor) {
-    const url = solidColorDataUrl(appearance.backgroundColor);
-    if (url) payload.background = url;
-  }
+  Object.assign(payload, backgroundFeedback(appearance));
   return payload;
+}
+
+export function backgroundFeedback(
+  appearance: Pick<StripAppearance, "backgroundColor" | "backgroundImage">,
+): Record<string, unknown> {
+  if (appearance.backgroundImage) {
+    return { background: appearance.backgroundImage };
+  }
+  if (appearance.backgroundColor) {
+    const url = solidColorDataUrl(appearance.backgroundColor);
+    if (url) return { background: url };
+  }
+  return {};
+}
+
+/** Per-encoder colour/image override; empty fields keep the global appearance. */
+export function appearanceFromSettings(
+  global: StripAppearance,
+  settings?: Record<string, unknown>,
+): StripAppearance {
+  const s = settings ?? {};
+  const color = typeof s.stripBackgroundColor === "string"
+    ? normalizeHexColor(s.stripBackgroundColor, "")
+    : "";
+  const image = typeof s.stripBackgroundImage === "string"
+    ? normalizeBackgroundImage(s.stripBackgroundImage, "")
+    : "";
+  return {
+    ...global,
+    backgroundColor: color || global.backgroundColor,
+    backgroundImage: image || global.backgroundImage,
+  };
 }

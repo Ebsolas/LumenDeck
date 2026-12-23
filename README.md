@@ -1,4 +1,4 @@
-# LumenDeck v1
+# LumenDeck 1.1.0
 
 OpenDeck plugin plus Photoshop (Windows COM by default) and Lightroom Classic (Lua) bridges so a **VSDInside N4 Pro** (Ajazz AKP05 / Mirabox N4 family, OpenDeck device namespace `n4`) can drive Adobe apps on Windows. Photoshop does not need a UXP panel, UXP Developer Tool, or developer mode.
 
@@ -71,8 +71,8 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
 1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin. For strip tap / long press / swipe, install `opendeck-akp05-lumen1.plugin.zip` from this ISO (folder name matches stock). To restore stock v0.12.0, install `opendeck-akp05.plugin.zip` instead.
 2. **Node.js 20+ LTS** is required if you use the `.cjs` plugin entry (`CodePath`). If `bin/lumendeck.exe` is present, OpenDeck uses `CodePathWin` and Node is not required for the deck plugin.
-3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`.
-4. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\` exists. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
+3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`. OpenDeck 2.14.3 always replaces the existing folder of the same name (it does not compare Version). The packaged `manifest.json` `Version` is stamped `1.1.0-b<N>` so the Plugins list shows that the new zip landed. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\manifest.json` Version matches `dist/VERSION`.
+4. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
 5. **Photoshop (COM, default on Windows)**
    - Start Photoshop yourself. LumenDeck never launches it.
    - No UXP panel, no UXP Developer Tool, no developer mode, no Photoshop-side files.
@@ -121,8 +121,8 @@ The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft To
 | `stripTextColor` | empty | Hex `#rgb` / `#rrggbb` for title and value. Empty keeps the renderer default. |
 | `stripBarFillColor` | empty | Bar fill when layout is `bar`. |
 | `stripBarBackgroundColor` | empty | Bar track when layout is `bar`. |
-| `stripBackgroundColor` | empty | Optional per-section solid fill (1×1 PNG data URL). |
-| `stripBackgroundImage` | empty | Optional per-section pixmap (plugin-relative path or data URL). |
+| `stripBackgroundColor` | `#14161a` | Per-section solid fill (1×1 PNG data URL). Global default matches the old dark tile. Per-knob override in the encoder PI (empty = use global). |
+| `stripBackgroundImage` | empty | Optional per-section pixmap (plugin-relative path or data URL). Per-knob override in the encoder PI (empty = use global). |
 | `tapAction` (per knob) | `picker` | Strip tap (`touchTap` from patched akp05). `picker` opens that segment’s function menu (tap again to pick). `reset`, `toggle` (min/max), `none`. Legacy `pressAction` is still read if `tapAction` is absent. Stock akp05 has no `touchTap`; a stock section tap is `dialDown` and always resets. |
 | `functionList` (per knob) | shipped per action | Comma-separated function ids. Photoshop: `size`, `hardness`, `opacity`, `flow`, `zoom`, `rotate`, `history`. Lightroom: `exposure`, `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `temperature` (`temp`), `tint`, `vibrance`, `saturation`, `texture`, `clarity`, `dehaze`. Unknown ids are ignored. |
 | `menuTimeout` (per knob) | `5` | Seconds until an open picker menu cancels without changing the selection (1–30). Opening or scrolling resets the timer. |
@@ -150,7 +150,7 @@ In the menu, turning the knob or swiping **wraps** the list. Glyphs only (center
 
 The 1 s swipe flash still applies when no menu is open (Undo / Redo / Prev / Next / page name). Picker layout keeps the live number and may swap the glyph; classic and bar flash as text; icon stays glyph-only. Glyph PNGs never bake a second copy of the label.
 
-Empty color fields keep today’s look. `picker` is glyph + live value on the 200×100 cell. `classic` is title + live value. `icon` is the encoder state image only.
+Empty text/bar color fields keep the renderer defaults. Strip background defaults to `#14161a`. `picker` is glyph + live value on the 200×100 cell. `classic` is title + live value. `icon` is the encoder state image only.
 
 **Install / refresh:** after this plugin update, rerun `app-switching/setup-app-switching.ps1 -Force` and restart OpenDeck so the shipped encoder `functionList` / `tapAction=picker` settings land. The VM must be restarted to see a rebuilt ISO (QEMU still holds the old deleted ISO).
 
@@ -173,7 +173,11 @@ Patched **opendeck-akp05 0.12.0-lumen1** forwards section taps as OpenDeck `touc
 
 ## Icons
 
-Key, dial, and strip images are white glyphs on a dark tile (Photoshop accent `#31A8FF`, Lightroom `#7FC8FF`). SVG sources live in `assets/icons-src/` and are rendered to 112×112 PNG with `rsvg-convert`. **No text is baked into the PNGs.** OpenDeck titles are cleared (`show=false`) except where the glyph is ambiguous; those keys keep a one-word title at the bottom:
+Key, dial, strip, action-list, and menu images are **white glyphs on a transparent background** (no baked `#14161a` tile, no accent bar). OpenDeck draws `background_colour` behind the PNG (`rendererHelper.ts` fill then `drawImage`). Shipped profiles set `"background_colour": "#14161a"` and `"alignment": "bottom"` on every key and encoder state so the default look stays dark and titles sit under the glyph.
+
+The old 3.5px Photoshop/Lightroom accent bar is no longer baked in. Runtime overlay would fight OpenDeck’s per-key image editor, so it was dropped.
+
+SVG sources live in `assets/icons-src/` and are rendered to 112×112 PNG with `rsvg-convert`. **No text is baked into the PNGs.** OpenDeck titles are cleared (`show=false`) except where the glyph is ambiguous; those keys keep a one-word title at the bottom:
 
 | Key | Title | Why |
 | --- | --- | --- |
@@ -187,7 +191,54 @@ Key, dial, and strip images are white glyphs on a dark tile (Photoshop accent `#
 | Knob Page | (live page name) | Tone / Range / Color / Presence |
 | Tool keys | `•` while that tool is active | Selection, not a label |
 
-Dial/strip icons are glyphs only. The picker layout draws the glyph plus the live value; classic draws the parameter name and live value as text. The function menu is glyphs and dots only.
+Dial/strip icons are glyphs only. The picker layout draws the glyph plus the live value; classic draws the parameter name and live value as text. The function menu is glyphs and dots only. Menu and picker cells use the strip background pixmap so a custom colour or image shows around the transparent glyphs.
+
+### Rebuild glyphs from SVG
+
+```bash
+# Full plugin + ISO (also stamps Version 1.1.0-b<N>)
+podman exec -w <repo> arch deno run -A scripts/build.ts
+
+# Icons only, into an output folder
+podman exec -w <repo> arch deno run -A scripts/generate_icons.ts build/com.lumendeck.adobe.sdPlugin/icons
+```
+
+`assets/icons-src/<name>.svg` is the source of truth. A rebuild **does not overwrite** an SVG that already exists. Edit those files, then rebuild. To re-seed every SVG from `scripts/icon_svgs.ts` (destroys SVG edits):
+
+```bash
+podman exec -e LUMENDECK_OVERWRITE_SVGS=1 -w <repo> arch deno run -A scripts/generate_icons.ts build/com.lumendeck.adobe.sdPlugin/icons
+```
+
+### Custom icons
+
+| Drop this | Where | Survives rebuild? |
+| --- | --- | --- |
+| Edited SVG | `assets/icons-src/<name>.svg` | Yes (existing SVGs are skipped) |
+| Custom SVG | `assets/icons-custom/<name>.svg` | Yes (this folder is never generated) |
+| Custom PNG | `assets/icons-custom/<name>.png` | Yes (copied over the rendered glyph; the file in this folder is not overwritten) |
+
+PNG in `assets/icons-custom/` wins over SVG. Names match the catalog (`ps-brush.png`, `lr-exposure.png`, `plugin.png`, …). Dropping a PNG only into `dist/.../icons/` does **not** survive the next `scripts/build.ts` (that folder is rebuilt).
+
+A zip of the tile-less SVGs ships next to this README in the polish-3 task dir as `lumendeck-icons-svg.zip`.
+
+### User backgrounds
+
+**Keys.** In OpenDeck, click a key → instance editor:
+
+- **Background** — colour behind a transparent glyph (`background_colour`). Shipped default `#14161a`.
+- Click or drop an image on the preview — replaces the glyph (`image_override`).
+- **Solid colour** — 1×1 PNG as `image_override` (covers the glyph).
+
+`background_colour` `#000000` is treated as no fill by OpenDeck, so use any other hex (`#14161a`, `#1a1a1a`, …).
+
+**Touch strip.** Property inspector (any LumenDeck action) or `%APPDATA%\LumenDeck\config.json`:
+
+- Global `stripBackgroundColor` (default `#14161a`) and `stripBackgroundImage` (plugin-relative path or data URL).
+- Per knob: the encoder PI fields “This segment background color/image” override the global for that cell. Empty = global.
+
+Those become the layout `background` pixmap, composited under the transparent glyphs **before** OpenDeck encodes the encoder tile as JPEG. The akp05 `strip_background` underlay in `%APPDATA%\opendeck-akp05\config.toml` cannot show through: OpenDeck sends opaque JPEG tiles that fully replace each 200px segment.
+
+After this plugin update, rerun `app-switching/setup-app-switching.ps1 -Force` and restart OpenDeck so shipped `"alignment": "bottom"` and `"background_colour": "#14161a"` land on the copied profiles.
 
 ## Replace or restore the N4 Pro device plugin
 
@@ -274,6 +325,10 @@ OpenDeck 2.14.3 already switches profiles from the foreground app using `%APPDAT
 | anything else (`opendeck_default`) | the device's current `selected_profile`, usually `Default` |
 
 Run `app-switching/setup-app-switching.ps1` (Windows PowerShell 5.1, no admin), then restart OpenDeck. See Windows install step 7.
+
+## Version
+
+Current packaged plugin Version: **1.1.0-b1**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
 
 ## Packaging on this machine
 

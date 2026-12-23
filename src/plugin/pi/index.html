@@ -88,6 +88,10 @@
         <option value="page.prev">Previous knob page</option>
         <option value="none">Do nothing</option>
       </select>
+      <label>This segment background color (empty = global)</label>
+      <input id="encStripBackgroundColor" placeholder="#14161a" />
+      <label>This segment background image (empty = global)</label>
+      <input id="encStripBackgroundImage" placeholder="plugin-relative path or data URL" />
     </div>
     <div id="global">
       <label>Pairing token (read-only)</label>
@@ -116,8 +120,8 @@
       <input id="stripBarFillColor" placeholder="#3d8bfd" />
       <label>Bar background color (empty = default)</label>
       <input id="stripBarBackgroundColor" placeholder="#222222" />
-      <label>Section background color (empty = none)</label>
-      <input id="stripBackgroundColor" placeholder="#000000" />
+      <label>Section background color (empty = #14161a)</label>
+      <input id="stripBackgroundColor" placeholder="#14161a" />
       <label>Section background image (plugin-relative path or data URL)</label>
       <input id="stripBackgroundImage" />
       <label>Strip swipe left (global fallback)</label>
@@ -193,6 +197,8 @@
           document.getElementById("encSwipeRight").value = settings.swipeRightAction || "";
           document.getElementById("functionList").value = settings.functionList || "";
           document.getElementById("menuTimeout").value = settings.menuTimeout || 5;
+          document.getElementById("encStripBackgroundColor").value = settings.stripBackgroundColor || "";
+          document.getElementById("encStripBackgroundImage").value = settings.stripBackgroundImage || "";
         }
         function saveLocal() {
           ws.send(
@@ -210,6 +216,8 @@
                 swipeRightAction: document.getElementById("encSwipeRight").value,
                 functionList: document.getElementById("functionList").value,
                 menuTimeout: Number(document.getElementById("menuTimeout").value) || 5,
+                stripBackgroundColor: document.getElementById("encStripBackgroundColor").value,
+                stripBackgroundImage: document.getElementById("encStripBackgroundImage").value,
               },
             }),
           );
@@ -237,7 +245,7 @@
             }),
           );
         }
-        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction", "encSwipeLeft", "encSwipeRight", "functionList", "menuTimeout"].forEach(function (k) {
+        ["actionSet", "actionName", "presetName", "tapAction", "longPressAction", "encSwipeLeft", "encSwipeRight", "functionList", "menuTimeout", "encStripBackgroundColor", "encStripBackgroundImage"].forEach(function (k) {
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });

@@ -4,7 +4,7 @@
   "lightroomListenPort": 19843,
   "pluginId": "com.lumendeck.adobe.sdPlugin",
   "pluginName": "LumenDeck",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "n4pro": {
     "namespace": "n4",
     "rows": 2,

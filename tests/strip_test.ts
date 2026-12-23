@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  appearanceFromSettings,
   encoderFeedbackPayload,
   normalizeBackgroundImage,
   normalizeHexColor,
@@ -312,7 +313,7 @@ Deno.test("normalizeConfig keeps strip defaults on old files", () => {
   assertEquals(cfg.stripTextColor, "");
   assertEquals(cfg.stripBarFillColor, "");
   assertEquals(cfg.stripBarBackgroundColor, "");
-  assertEquals(cfg.stripBackgroundColor, "");
+  assertEquals(cfg.stripBackgroundColor, "#14161a");
   assertEquals(cfg.stripBackgroundImage, "");
   assertEquals(cfg.stripSwipePort, 19844);
   assertEquals(cfg.swipeLeftAction, "page.prev");
@@ -357,6 +358,26 @@ Deno.test("percentOf maps range onto 0-100", () => {
   assertEquals(percentOf(exposure, 5), 100);
   assertEquals(percentOf(exposure, 0), 50);
   assertEquals(percentOf(opacity, 1000), 100);
+});
+
+Deno.test("per-encoder strip background overrides global", () => {
+  const global = {
+    ...EMPTY_APPEARANCE,
+    layout: "picker" as const,
+    backgroundColor: "#14161a",
+  };
+  const none = appearanceFromSettings(global, {});
+  assertEquals(none.backgroundColor, "#14161a");
+  const color = appearanceFromSettings(global, {
+    stripBackgroundColor: "#ff0000",
+  });
+  assertEquals(color.backgroundColor, "#ff0000");
+  const img = appearanceFromSettings(global, {
+    stripBackgroundImage: "icons/bg.png",
+  });
+  assertEquals(img.backgroundImage, "icons/bg.png");
+  const payload = encoderFeedbackPayload(color, "A", "1", undefined);
+  assertEquals(payload.background, solidColorDataUrl("#ff0000"));
 });
 
 Deno.test("strip mocks are title+value or glyph, never both", () => {

@@ -1,4 +1,4 @@
-/** SVG tiles: white glyphs, no text, PS/LR accent bar. */
+/** SVG glyphs: white strokes, transparent background, no baked tile or accent. */
 
 export const PS_ACCENT = "#31A8FF";
 export const LR_ACCENT = "#7FC8FF";
@@ -27,15 +27,13 @@ const S =
   `fill="none" stroke="${TILE_FG}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"`;
 const F = `fill="${TILE_FG}" stroke="none"`;
 
-function tile(accent: string, shift: boolean, inner: string): string {
+function tile(shift: boolean, inner: string): string {
   const ty = shift ? -12 : 0;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}" width="${TILE_SIZE}" height="${TILE_SIZE}">
-  <rect width="${TILE_SIZE}" height="${TILE_SIZE}" rx="16" fill="${TILE_BG}"/>
   <g transform="translate(0 ${ty})">
     ${inner}
   </g>
-  <rect x="28" y="103" width="56" height="3.5" rx="1.75" fill="${accent}"/>
 </svg>
 `;
 }
@@ -233,13 +231,7 @@ export const ICON_SPECS: IconSpec[] = [
 ];
 
 export function svgFor(spec: IconSpec): string {
-  const accent = spec.app === "lightroom" ? LR_ACCENT : PS_ACCENT;
-  const pluginAccent = spec.app === "plugin" ? "#9aa3ad" : accent;
-  return tile(
-    pluginAccent,
-    TITLED_ICON_FILES.has(spec.file),
-    spec.glyph,
-  );
+  return tile(TITLED_ICON_FILES.has(spec.file), spec.glyph);
 }
 
 export function contactSheetSvg(
@@ -294,6 +286,91 @@ export function contactSheetSvg(
       );
     }
   });
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+function checkerboardPattern(id: string, size = 8): string {
+  return `<pattern id="${id}" width="${size * 2}" height="${
+    size * 2
+  }" patternUnits="userSpaceOnUse">
+    <rect width="${size * 2}" height="${size * 2}" fill="#e6e6e6"/>
+    <rect width="${size}" height="${size}" fill="#ffffff"/>
+    <rect x="${size}" y="${size}" width="${size}" height="${size}" fill="#ffffff"/>
+  </pattern>`;
+}
+
+/** Two-panel sheet: glyphs on #14161a (key default) and on a checkerboard (alpha). */
+export function transparencyProofSheetSvg(specs: IconSpec[]): string {
+  const cols = 8;
+  const cell = TILE_SIZE;
+  const pad = 12;
+  const captionH = 18;
+  const cellW = cell + pad;
+  const cellH = cell + pad + captionH;
+  const rows = Math.ceil(specs.length / cols);
+  const gridW = pad + cols * cellW;
+  const gridH = pad + rows * cellH;
+  const headerH = 36;
+  const sectionGap = 28;
+  const width = gridW;
+  const height = headerH + 28 + gridH + sectionGap + 28 + gridH + pad;
+  const parts: string[] = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`,
+    `<defs>${checkerboardPattern("chk")}</defs>`,
+    `<rect width="${width}" height="${height}" fill="#2a2d33"/>`,
+    `<text x="${pad}" y="24" fill="#e8eaed" font-family="sans-serif" font-size="16">LumenDeck glyphs — transparent PNG</text>`,
+  ];
+
+  function section(
+    y0: number,
+    label: string,
+    fill: string,
+    pattern?: string,
+  ): void {
+    parts.push(
+      `<text x="${pad}" y="${
+        y0 + 18
+      }" fill="#b0b4ba" font-family="sans-serif" font-size="13">${label}</text>`,
+    );
+    const gy = y0 + 28;
+    parts.push(
+      `<rect x="0" y="${gy}" width="${width}" height="${gridH}" fill="${
+        pattern ? `url(#${pattern})` : fill
+      }"/>`,
+    );
+    specs.forEach((spec, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      const x = pad + c * cellW;
+      const y = gy + pad + r * cellH;
+      const inner = svgFor(spec)
+        .replace(/<\?xml[^>]*>/, "")
+        .replace(/<\/?svg[^>]*>/g, "")
+        .trim();
+      parts.push(
+        `<svg x="${x}" y="${y}" width="${cell}" height="${cell}" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">${inner}</svg>`,
+        `<text x="${x + cell / 2}" y="${
+          y + cell + 14
+        }" text-anchor="middle" fill="${
+          pattern ? "#333" : "#8a9099"
+        }" font-family="sans-serif" font-size="10">${spec.file}</text>`,
+      );
+    });
+  }
+
+  section(
+    headerH,
+    `On ${TILE_BG} (OpenDeck key background_colour default)`,
+    TILE_BG,
+  );
+  section(
+    headerH + 28 + gridH + sectionGap,
+    "On checkerboard (proves alpha; no baked tile)",
+    "#ffffff",
+    "chk",
+  );
   parts.push(`</svg>`);
   return parts.join("\n");
 }

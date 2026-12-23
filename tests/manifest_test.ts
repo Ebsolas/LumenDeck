@@ -2,6 +2,27 @@ import { assertEquals } from "@std/assert";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { buildManifest } from "../src/plugin/manifest.ts";
+import defaults from "../data/defaults.json" with { type: "json" };
+import {
+  formatStampedVersion,
+  parseBuildNumber,
+} from "../src/shared/version.ts";
+
+Deno.test("plugin version base is 1.1.0 and stamps 1.1.0-bN", () => {
+  assertEquals(defaults.version, "1.1.0");
+  assertEquals(parseBuildNumber("12\n"), 12);
+  assertEquals(parseBuildNumber("nope"), 0);
+  assertEquals(formatStampedVersion("1.1.0", 3), "1.1.0-b3");
+  const m = buildManifest({
+    codePath: "bin/plugin.cjs",
+    version: "1.1.0-b3",
+  });
+  assertEquals(m.Version, "1.1.0-b3");
+  const actions = m.Actions as Array<
+    { States: Array<{ TitleAlignment: string }> }
+  >;
+  assertEquals(actions[0].States[0].TitleAlignment, "bottom");
+});
 
 Deno.test("CodePath is plugin.cjs and CodePathWin is the exe", () => {
   const m = buildManifest({

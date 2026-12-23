@@ -42,6 +42,82 @@ const FONT: Record<string, string[]> = {
   "+": ["00000", "00100", "00100", "11111", "00100", "00100", "00000"],
 };
 
+export function decodePng(
+  buf: Uint8Array,
+): { width: number; height: number; rgba: Uint8Array } {
+  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (let i = 0; i < 8; i++) {
+    if (buf[i] !== sig[i]) throw new Error("not a PNG");
+  }
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idat: Buffer[] = [];
+  let offset = 8;
+  while (offset + 12 <= buf.length) {
+    const len = (buf[offset] << 24) | (buf[offset + 1] << 16) |
+      (buf[offset + 2] << 8) | buf[offset + 3];
+    const type = String.fromCharCode(
+      buf[offset + 4],
+      buf[offset + 5],
+      buf[offset + 6],
+      buf[offset + 7],
+    );
+    const data = Buffer.from(buf.subarray(offset + 8, offset + 8 + len));
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+    } else if (type === "IDAT") {
+      idat.push(data);
+    } else if (type === "IEND") {
+      break;
+    }
+    offset += 12 + len;
+  }
+  if (bitDepth !== 8 || colorType !== 6) {
+    throw new Error(`unsupported PNG ${bitDepth}/${colorType}`);
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const rgba = new Uint8Array(width * height * 4);
+  let src = 0;
+  const prev = new Uint8Array(stride);
+  const row = new Uint8Array(stride);
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    if (pa <= pb && pa <= pc) return a;
+    if (pb <= pc) return b;
+    return c;
+  };
+  for (let y = 0; y < height; y++) {
+    const filter = raw[src++];
+    for (let i = 0; i < stride; i++) {
+      const x = raw[src++];
+      const a = i >= bpp ? row[i - bpp] : 0;
+      const b = prev[i];
+      const c = i >= bpp ? prev[i - bpp] : 0;
+      let v = 0;
+      if (filter === 0) v = x;
+      else if (filter === 1) v = (x + a) & 255;
+      else if (filter === 2) v = (x + b) & 255;
+      else if (filter === 3) v = (x + ((a + b) >> 1)) & 255;
+      else if (filter === 4) v = (x + paeth(a, b, c)) & 255;
+      else throw new Error(`bad PNG filter ${filter}`);
+      row[i] = v;
+    }
+    rgba.set(row, y * stride);
+    prev.set(row);
+  }
+  return { width, height, rgba };
+}
+
 export function encodePng(
   width: number,
   height: number,

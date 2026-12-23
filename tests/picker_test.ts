@@ -257,4 +257,22 @@ Deno.test("menu timeout clamps 1-30; dots png and menu payload", () => {
   assertEquals(payload.left, pickerFn("size")?.icon);
   assertEquals(payload.right, pickerFn("opacity")?.icon);
   assertEquals(String(payload.dots).startsWith("data:image/png;base64,"), true);
+  assertEquals(payload.background, undefined);
+  const withBg = menuFeedbackPayload(
+    ["size", "hardness", "opacity"],
+    1,
+    "photoshop",
+    {
+      layout: "picker",
+      textColor: "",
+      barFillColor: "",
+      barBackgroundColor: "",
+      backgroundColor: "#14161a",
+      backgroundImage: "",
+    },
+  );
+  assertEquals(
+    String(withBg.background).startsWith("data:image/png;base64,"),
+    true,
+  );
 });

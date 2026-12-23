@@ -7,6 +7,11 @@ import { createHash } from "node:crypto";
 import { writePluginAssets, writeUxpIcon } from "./generate_icons.ts";
 import { buildManifest } from "../src/plugin/manifest.ts";
 import { PROFILES } from "../src/profiles/build.ts";
+import {
+  formatStampedVersion,
+  parseBuildNumber,
+} from "../src/shared/version.ts";
+import defaults from "../data/defaults.json" with { type: "json" };
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,6 +50,16 @@ function sha256(file: string): string {
   const h = createHash("sha256");
   h.update(fs.readFileSync(file));
   return h.digest("hex");
+}
+
+function stampPluginVersion(): string {
+  const file = path.join(ROOT, "data", "build-number");
+  const current = parseBuildNumber(
+    fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "0",
+  );
+  const next = current + 1;
+  fs.writeFileSync(file, `${next}\n`);
+  return formatStampedVersion(defaults.version, next);
 }
 
 function main(): void {
@@ -126,7 +141,12 @@ function main(): void {
     }
   }
 
-  const manifest = buildManifest({ codePath: "bin/plugin.cjs", codePathWin });
+  const pluginVersion = stampPluginVersion();
+  const manifest = buildManifest({
+    codePath: "bin/plugin.cjs",
+    codePathWin,
+    version: pluginVersion,
+  });
   fs.writeFileSync(
     path.join(pluginRoot, "manifest.json"),
     JSON.stringify(manifest, null, 2) + "\n",
@@ -193,6 +213,7 @@ function main(): void {
   zipDir(pluginRoot, sdZip);
 
   fs.copyFileSync(path.join(ROOT, "README.md"), path.join(DIST, "README.md"));
+  fs.writeFileSync(path.join(DIST, "VERSION"), `${pluginVersion}\n`);
   copyDir(path.join(ROOT, "n4-leds"), path.join(DIST, "n4-leds"));
   copyDir(profilesDir, path.join(DIST, "profiles"));
   copyDir(appSwitchDir, path.join(DIST, "app-switching"));
@@ -294,7 +315,7 @@ function main(): void {
     `${isoHash}  deck-adobe.iso\n`,
   );
 
-  process.stdout.write(`build complete: ${DIST}\n`);
+  process.stdout.write(`build complete: ${DIST} version ${pluginVersion}\n`);
   void os;
 }
 

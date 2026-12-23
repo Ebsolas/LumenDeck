@@ -2,7 +2,7 @@ import { ACTIONS, PLUGIN_UUID } from "../shared/catalog.ts";
 import defaults from "../../data/defaults.json" with { type: "json" };
 
 export function buildManifest(
-  opts: { codePath: string; codePathWin?: string },
+  opts: { codePath: string; codePathWin?: string; version?: string },
 ): Record<string, unknown> {
   const actions = ACTIONS.map((a) => {
     const encoder = a.controllers.includes("Encoder")
@@ -25,7 +25,7 @@ export function buildManifest(
       States: [{
         Image: "actionDefaultImage",
         Title: a.name,
-        TitleAlignment: "middle",
+        TitleAlignment: "bottom",
       }],
       SupportedInMultiActions: true,
       Encoder: encoder,
@@ -34,7 +34,7 @@ export function buildManifest(
 
   const manifest: Record<string, unknown> = {
     Name: defaults.pluginName,
-    Version: defaults.version,
+    Version: opts.version ?? defaults.version,
     Author: "LumenDeck",
     Description:
       "Control Adobe Photoshop and Lightroom Classic from a VSDInside N4 Pro via OpenDeck.",

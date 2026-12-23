@@ -30,6 +30,7 @@ import {
 import type { AppKind } from "../shared/protocol.ts";
 import { BIND_HOST, isLoopbackAddress } from "../shared/netutil.ts";
 import {
+  appearanceFromSettings,
   encoderFeedbackPayload,
   normalizeLongPressAction,
   normalizeStripLayout,
@@ -408,6 +409,7 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       const inst = instances.get(context);
       if (inst) {
         inst.settings = (payload.settings as Record<string, unknown>) ?? {};
+        refreshInstance(inst);
       }
       break;
     }
@@ -1002,7 +1004,12 @@ function refreshInstance(inst: Instance): void {
       const slot = slotFor(inst);
       od.setFeedback(
         inst.context,
-        menuFeedbackPayload(slot.list, picker.highlight, def.app),
+        menuFeedbackPayload(
+          slot.list,
+          picker.highlight,
+          def.app,
+          appearanceFromSettings(stripAppearance(), inst.settings),
+        ),
       );
       return;
     }
@@ -1015,7 +1022,7 @@ function refreshInstance(inst: Instance): void {
     od.setFeedback(
       inst.context,
       encoderFeedbackPayload(
-        stripAppearance(),
+        appearanceFromSettings(stripAppearance(), inst.settings),
         title,
         value,
         fb.percent,
