@@ -125,7 +125,17 @@ Deno.test("command translation covers every ps.* command", () => {
     assertEquals(plan.ok, true, `catalog ${cmd}`);
   }
   const undo = photoshopCommandPlan("ps.undo", {});
-  assertEquals(undo.ok && undo.script.includes('exec("undo"'), true);
+  assertEquals(
+    undo.ok && undo.script.includes("historyState") &&
+      undo.script.includes("previous"),
+    true,
+  );
+  const redo = photoshopCommandPlan("ps.redo", {});
+  assertEquals(
+    redo.ok && redo.script.includes("historyState") &&
+      redo.script.includes("next"),
+    true,
+  );
   const heal = photoshopCommandPlan("ps.tool.set", { tool: "healingBrush" });
   assertEquals(
     heal.ok && heal.script.includes(PS_TOOLS_COM.healingBrush),
@@ -172,6 +182,35 @@ Deno.test("command translation covers every ps.* command", () => {
   );
   const state = photoshopStateScript();
   assertEquals(state.includes("brushSize"), true);
+  assertEquals(state.includes("getEnumerationType"), true);
+  assertEquals(state.includes("currentToolOptions"), true);
+  const zset100 = photoshopCommandPlan("ps.zoom.set", { value: 100 });
+  assertEquals(zset100.ok && zset100.script.includes("actualPixels"), true);
+  const zset25 = photoshopCommandPlan("ps.zoom.set", { value: 25 });
+  assertEquals(
+    zset25.ok && zset25.script.includes("zoomTo") &&
+      zset25.script.includes("menuItemType"),
+    true,
+  );
+  const zinMenu = photoshopCommandPlan("ps.zoom.adjust", { ticks: 1 });
+  assertEquals(
+    zinMenu.ok && zinMenu.script.includes("selectMenu") &&
+      zinMenu.script.includes("menuItemClass"),
+    true,
+  );
+  const brShape = photoshopCommandPlan("ps.brush.size.set", { value: 40 });
+  assertEquals(brShape.ok && brShape.script.includes('c2t("Brsh")'), true);
+  const opPaint = photoshopCommandPlan("ps.brush.opacity.set", { value: 90 });
+  assertEquals(
+    opPaint.ok && opPaint.script.includes("setToolPaint") &&
+      opPaint.script.includes('c2t("T   ")'),
+    true,
+  );
+  const rot = photoshopCommandPlan("ps.view.rotate", { delta: 15 });
+  assertEquals(
+    rot.ok && rot.script.includes("view rotate is not available"),
+    true,
+  );
   assertEquals(photoshopCommandPlan("ps.tool.set", { tool: "nope" }).ok, false);
   assertEquals(
     photoshopCommandPlan("ps.adjustment.add", { kind: "nope" }).ok,

@@ -102,6 +102,51 @@ function mapTool(id) {
   if (id === "cropTool") return "crop";
   return id;
 }
+function descNum(d, key, dflt) {
+  var k = s2t(key);
+  if (!d.hasKey(k)) return dflt;
+  try { return d.getUnitDoubleValue(k); } catch (eA) {}
+  try { return d.getDouble(k); } catch (eB) {}
+  try { return d.getInteger(k); } catch (eC) {}
+  return dflt;
+}
+function getToolDesc() {
+  var ar = new ActionReference();
+  ar.putProperty(s2t("property"), s2t("tool"));
+  ar.putEnumerated(c2t("capp"), c2t("Ordn"), c2t("Trgt"));
+  return executeActionGet(ar);
+}
+function currentToolOptions(g) {
+  if (g && g.hasKey(s2t("currentToolOptions"))) {
+    return g.getObjectValue(s2t("currentToolOptions"));
+  }
+  try {
+    var oref = new ActionReference();
+    oref.putProperty(s2t("property"), s2t("currentToolOptions"));
+    oref.putEnumerated(c2t("capp"), c2t("Ordn"), c2t("Trgt"));
+    var od = executeActionGet(oref);
+    if (od.hasKey(s2t("currentToolOptions"))) {
+      return od.getObjectValue(s2t("currentToolOptions"));
+    }
+    return od;
+  } catch (eOpt) {
+    return null;
+  }
+}
+function readZoomPercent() {
+  var z = 100;
+  try {
+    if (app.documents.length > 0) {
+      var zref = new ActionReference();
+      zref.putProperty(s2t("property"), s2t("zoom"));
+      zref.putEnumerated(s2t("document"), s2t("ordinal"), s2t("targetEnum"));
+      var zd = executeActionGet(zref);
+      z = zd.getUnitDoubleValue(s2t("zoom"));
+      if (z > 0 && z <= 16) z = z * 100;
+    }
+  } catch (eZ) {}
+  return z;
+}
 function collectState() {
   var st = {
     tool: "brush",
@@ -115,43 +160,31 @@ function collectState() {
     historyIndex: 0,
     viewRotation: 0
   };
+  var g = null;
+  try { g = getToolDesc(); } catch (eG) {}
   try {
-    if (typeof app.currentTool === "string" && app.currentTool.length) {
+    if (g && g.hasKey(s2t("tool"))) {
+      st.tool = mapTool(typeIDToStringID(g.getEnumerationType(s2t("tool"))));
+    } else if (typeof app.currentTool === "string" && app.currentTool.length) {
       st.tool = mapTool(app.currentTool);
     }
-  } catch (e0) {}
-  try {
-    var tref = new ActionReference();
-    tref.putProperty(s2t("property"), s2t("tool"));
-    tref.putEnumerated(s2t("application"), s2t("ordinal"), s2t("targetEnum"));
-    var td = executeActionGet(tref);
-    if (td.hasKey(s2t("tool"))) {
-      st.tool = mapTool(typeIDToStringID(td.getEnumerationValue(s2t("tool"))));
-    }
-  } catch (e1) {}
-  try {
-    var oref = new ActionReference();
-    oref.putProperty(s2t("property"), s2t("currentToolOptions"));
-    oref.putEnumerated(s2t("application"), s2t("ordinal"), s2t("targetEnum"));
-    var od = executeActionGet(oref);
-    if (od.hasKey(s2t("brush"))) {
-      var br = od.getObjectValue(s2t("brush"));
-      if (br.hasKey(s2t("diameter"))) st.brushSize = br.getUnitDoubleValue(s2t("diameter"));
-      if (br.hasKey(s2t("hardness"))) st.brushHardness = br.getUnitDoubleValue(s2t("hardness"));
-    }
-    if (od.hasKey(s2t("opacity"))) {
-      try { st.opacity = od.getDouble(s2t("opacity")); }
-      catch (eOp) {
-        try { st.opacity = od.getInteger(s2t("opacity")); }
-        catch (eOp2) { st.opacity = od.getUnitDoubleValue(s2t("opacity")); }
+  } catch (e1) {
+    try {
+      if (typeof app.currentTool === "string" && app.currentTool.length) {
+        st.tool = mapTool(app.currentTool);
       }
-    }
-    if (od.hasKey(s2t("flow"))) {
-      try { st.flow = od.getDouble(s2t("flow")); }
-      catch (eFl) {
-        try { st.flow = od.getInteger(s2t("flow")); }
-        catch (eFl2) { st.flow = od.getUnitDoubleValue(s2t("flow")); }
+    } catch (e0) {}
+  }
+  try {
+    var od = currentToolOptions(g);
+    if (od) {
+      if (od.hasKey(s2t("brush"))) {
+        var br = od.getObjectValue(s2t("brush"));
+        st.brushSize = descNum(br, "diameter", st.brushSize);
+        st.brushHardness = descNum(br, "hardness", st.brushHardness);
       }
+      st.opacity = descNum(od, "opacity", st.opacity);
+      st.flow = descNum(od, "flow", st.flow);
     }
   } catch (e2) {}
   try {
@@ -166,15 +199,7 @@ function collectState() {
           st.blendMode = typeIDToStringID(ld.getEnumerationValue(s2t("mode")));
         }
       } catch (eBm) {}
-      try {
-        var zref = new ActionReference();
-        zref.putProperty(s2t("property"), s2t("zoom"));
-        zref.putEnumerated(s2t("document"), s2t("ordinal"), s2t("targetEnum"));
-        var zd = executeActionGet(zref);
-        var z = zd.getUnitDoubleValue(s2t("zoom"));
-        if (z > 0 && z <= 16) z = z * 100;
-        st.zoom = z;
-      } catch (eZ) {}
+      st.zoom = readZoomPercent();
     }
   } catch (e3) {}
   return st;
@@ -190,47 +215,112 @@ function targetRef(klass) {
 function putTarget(desc, ref) {
   desc.putReference(c2t("null"), ref);
 }
-function setBrush(size, hard, op, flow) {
-  var desc = new ActionDescriptor();
-  var ref = new ActionReference();
-  ref.putProperty(s2t("property"), s2t("currentToolOptions"));
-  ref.putEnumerated(s2t("application"), s2t("ordinal"), s2t("targetEnum"));
-  putTarget(desc, ref);
-  var to = new ActionDescriptor();
+function selectMenu(item) {
+  var d = new ActionDescriptor();
+  var r = new ActionReference();
+  r.putEnumerated(s2t("menuItemClass"), s2t("menuItemType"), s2t(item));
+  putTarget(d, r);
+  exec("select", d);
+}
+function closestZoom(target) {
+  var ladder = [0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 6.25, 8.33, 12.5, 16.67, 25, 33.33, 50, 66.67, 100, 200, 300, 400, 500, 600, 700, 800, 1200, 1600, 3200, 6400, 12800];
+  var best = ladder[0];
+  var bestD = Math.abs(ladder[0] - target);
+  var i, d;
+  for (i = 1; i < ladder.length; i++) {
+    d = Math.abs(ladder[i] - target);
+    if (d < bestD) {
+      best = ladder[i];
+      bestD = d;
+    }
+  }
+  return best;
+}
+function zoomTo(target) {
+  target = num(target, 100);
+  if (Math.abs(target - 100) < 0.05) {
+    selectMenu("actualPixels");
+    return;
+  }
+  var goal = closestZoom(target);
+  var i, cur, next, dist, dir;
+  cur = readZoomPercent();
+  for (i = 0; i < 40; i++) {
+    dist = Math.abs(cur - goal);
+    if (dist < 0.05) return;
+    dir = cur < goal ? "zoomIn" : "zoomOut";
+    selectMenu(dir);
+    next = readZoomPercent();
+    if (Math.abs(next - cur) < 0.01) return;
+    if (Math.abs(next - goal) > dist) {
+      selectMenu(dir === "zoomIn" ? "zoomOut" : "zoomIn");
+      return;
+    }
+    cur = next;
+  }
+}
+function setBrushShape(size, hard) {
+  var g = getToolDesc();
+  var o = currentToolOptions(g);
+  var brushType = s2t("computedBrush");
   var brush = new ActionDescriptor();
-  brush.putUnitDouble(s2t("diameter"), s2t("pixelsUnit"), size);
-  brush.putUnitDouble(s2t("hardness"), s2t("percentUnit"), hard);
-  to.putObject(s2t("brush"), s2t("computedBrush"), brush);
-  to.putDouble(s2t("opacity"), op);
-  to.putDouble(s2t("flow"), flow);
-  desc.putObject(s2t("to"), s2t("currentToolOptions"), to);
-  exec("set", desc);
+  var had = false;
+  if (o && o.hasKey(s2t("brush"))) {
+    brushType = o.getObjectType(s2t("brush"));
+    brush = o.getObjectValue(s2t("brush"));
+    had = true;
+  }
+  if (size !== null) brush.putUnitDouble(s2t("diameter"), s2t("pixelsUnit"), size);
+  else if (!had) brush.putUnitDouble(s2t("diameter"), s2t("pixelsUnit"), 20);
+  if (hard !== null) brush.putUnitDouble(s2t("hardness"), s2t("percentUnit"), hard);
+  else if (!had) brush.putUnitDouble(s2t("hardness"), s2t("percentUnit"), 100);
+  var ad = new ActionDescriptor();
+  var ar2 = new ActionReference();
+  ar2.putEnumerated(c2t("Brsh"), c2t("Ordn"), c2t("Trgt"));
+  ad.putReference(c2t("null"), ar2);
+  ad.putObject(c2t("T   "), brushType, brush);
+  executeAction(s2t("set"), ad, DialogModes.NO);
+}
+function setToolPaint(field, value) {
+  var g = getToolDesc();
+  var o = currentToolOptions(g);
+  if (!o) throw new Error("current tool options not available");
+  var tr = g.getEnumerationType(s2t("tool"));
+  o.putUnitDouble(s2t(field), s2t("percentUnit"), value);
+  var ad = new ActionDescriptor();
+  var ar2 = new ActionReference();
+  ar2.putClass(tr);
+  ad.putReference(c2t("null"), ar2);
+  ad.putObject(c2t("T   "), c2t("Ordn"), o);
+  executeAction(s2t("set"), ad, DialogModes.NO);
 }
 function applyBrushField(field, mode, ticks, value) {
   var st = collectState();
-  var size = st.brushSize;
-  var hard = st.brushHardness;
-  var op = st.opacity;
-  var fl = st.flow;
   ticks = num(ticks, 0);
   value = num(value, 0);
   if (field === "size") {
-    size = mode === "set" ? value : size + ticks;
+    var size = mode === "set" ? value : st.brushSize + ticks;
     size = clamp(size, ${BRUSH_SIZE_MIN}, ${BRUSH_SIZE_MAX});
+    setBrushShape(size, null);
+    return;
   }
   if (field === "hardness") {
-    hard = mode === "set" ? value : hard + ticks;
+    var hard = mode === "set" ? value : st.brushHardness + ticks;
     hard = clamp(hard, ${BRUSH_PERCENT_MIN}, ${BRUSH_PERCENT_MAX});
+    setBrushShape(null, hard);
+    return;
   }
   if (field === "opacity") {
-    op = mode === "set" ? value : op + ticks;
+    var op = mode === "set" ? value : st.opacity + ticks;
     op = clamp(op, ${BRUSH_PERCENT_MIN}, ${BRUSH_PERCENT_MAX});
+    setToolPaint("opacity", op);
+    return;
   }
   if (field === "flow") {
-    fl = mode === "set" ? value : fl + ticks;
+    var fl = mode === "set" ? value : st.flow + ticks;
     fl = clamp(fl, ${BRUSH_PERCENT_MIN}, ${BRUSH_PERCENT_MAX});
+    setToolPaint("flow", fl);
   }
-  setBrush(size, hard, op, fl);
 }
 `;
 
@@ -273,9 +363,9 @@ export function photoshopCommandPlan(
 function commandBody(cmd: string, p: Record<string, unknown>): string {
   switch (cmd) {
     case "ps.undo":
-      return 'exec("undo", new ActionDescriptor());';
+      return commandBody("ps.history.step", { ticks: -1 });
     case "ps.redo":
-      return 'exec("redo", new ActionDescriptor());';
+      return commandBody("ps.history.step", { ticks: 1 });
     case "ps.history.step": {
       const ticks = numParam(p.ticks, 0);
       const n = Math.abs(ticks) || 1;
@@ -372,12 +462,16 @@ exec("flip", d);`;
     case "ps.view.rotate": {
       const delta = numParam(p.delta, numParam(p.ticks, 15));
       return `
-var d = new ActionDescriptor();
-var r = new ActionReference();
-r.putClass(s2t("view"));
-putTarget(d, r);
-d.putUnitDouble(s2t("angle"), s2t("angleUnit"), ${delta});
-exec("rotate", d);`;
+try {
+  var d = new ActionDescriptor();
+  var r = new ActionReference();
+  r.putClass(s2t("view"));
+  putTarget(d, r);
+  d.putUnitDouble(s2t("angle"), s2t("angleUnit"), ${delta});
+  exec("rotate", d);
+} catch (eRot) {
+  throw "view rotate is not available";
+}`;
     }
     case "ps.action.run": {
       const name = String(p.name ?? "");
@@ -393,14 +487,7 @@ exec("play", d);`;
     }
     case "ps.zoom.set": {
       const value = numParam(p.value, 100);
-      return `
-var d = new ActionDescriptor();
-var r = new ActionReference();
-r.putProperty(s2t("property"), s2t("zoom"));
-r.putEnumerated(s2t("document"), s2t("ordinal"), s2t("targetEnum"));
-putTarget(d, r);
-d.putUnitDouble(s2t("to"), s2t("percentUnit"), ${value});
-exec("set", d);`;
+      return `zoomTo(${value});`;
     }
     case "ps.zoom.adjust": {
       const ticks = numParam(p.ticks, 0);
@@ -408,9 +495,7 @@ exec("set", d);`;
       const obj = ticks >= 0 ? "zoomIn" : "zoomOut";
       return `
 var _zi, _zn = ${n};
-for (_zi = 0; _zi < _zn; _zi++) exec(${
-        jsString(obj)
-      }, new ActionDescriptor());`;
+for (_zi = 0; _zi < _zn; _zi++) selectMenu(${jsString(obj)});`;
     }
     case "ps.brush.size.adjust":
       return `applyBrushField("size", "adjust", ${numParam(p.ticks, 0)}, 0);`;
