@@ -1,0 +1,11 @@
+reference/
+dist/
+build/
+node_modules/
+.deno/
+*.log
+.DS_Store
+session-id
+session.log
+pairing.json
+config.json

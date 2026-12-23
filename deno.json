@@ -1,0 +1,33 @@
+{
+  "imports": {
+    "@std/assert": "jsr:@std/assert@1.0.15"
+  },
+  "compilerOptions": {
+    "strict": true,
+    "lib": ["esnext", "deno.ns"]
+  },
+  "lint": {
+    "exclude": [
+      "reference/",
+      "dist/",
+      "build/",
+      "src/photoshop/",
+      "src/lightroom/",
+      "src/plugin/pi/"
+    ]
+  },
+  "fmt": {
+    "exclude": [
+      "reference/",
+      "dist/",
+      "build/",
+      "**/*.md",
+      "**/*.html",
+      "**/*.css"
+    ]
+  },
+  "test": {
+    "exclude": ["reference/", "dist/", "build/"]
+  },
+  "exclude": ["reference/", "dist/", "build/"]
+}
