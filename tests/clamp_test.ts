@@ -8,6 +8,7 @@ import {
   KNOB_PAGES,
   pageIndexWrap,
   paramForSlot,
+  percentOf,
   psDialById,
   sliderById,
 } from "../src/shared/clamp.ts";
@@ -51,4 +52,11 @@ Deno.test("exposure step is 0.05", () => {
   assertEquals(applyDelta(spec, 0, 1), 0.05);
   assertEquals(applyDelta(spec, 0, -2), -0.1);
   assertEquals(formatValue(spec, 0.05), "+0.05");
+});
+
+Deno.test("percentOf clamps to 0-100", () => {
+  const spec = sliderById("contrast");
+  assertEquals(percentOf(spec, spec.min), 0);
+  assertEquals(percentOf(spec, spec.max), 100);
+  assertEquals(percentOf(spec, spec.reset), 50);
 });

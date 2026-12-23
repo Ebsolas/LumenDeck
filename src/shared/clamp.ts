@@ -35,6 +35,15 @@ export function clamp(value: number, min: number, max: number): number {
   return value;
 }
 
+/** Map a spec value onto 0–100 for encoder bar layouts. */
+export function percentOf(spec: RangeSpec, value: number): number {
+  const v = Number.isFinite(value) ? value : spec.reset;
+  const span = spec.max - spec.min;
+  if (span === 0) return 0;
+  const p = ((v - spec.min) / span) * 100;
+  return Math.round(clamp(p, 0, 100));
+}
+
 export function roundTo(value: number, decimals: number): number {
   if (decimals <= 0) return Math.round(value);
   const f = 10 ** decimals;

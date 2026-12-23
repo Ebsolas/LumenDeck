@@ -4,12 +4,25 @@ import * as path from "node:path";
 import * as crypto from "node:crypto";
 import process from "node:process";
 import defaults from "../../data/defaults.json" with { type: "json" };
+import {
+  DEFAULT_STRIP_LAYOUT,
+  normalizeBackgroundImage,
+  normalizeHexColor,
+  normalizeStripLayout,
+  type StripLayoutId,
+} from "./strip.ts";
 
 export type LumenConfig = {
   token: string;
   photoshopPort: number;
   lightroomPort: number;
   lightroomListenPort: number;
+  stripLayout: StripLayoutId;
+  stripTextColor: string;
+  stripBarFillColor: string;
+  stripBarBackgroundColor: string;
+  stripBackgroundColor: string;
+  stripBackgroundImage: string;
 };
 
 export function defaultConfigDir(): string {
@@ -45,6 +58,12 @@ export function emptyConfig(): LumenConfig {
     photoshopPort: defaults.photoshopPort,
     lightroomPort: defaults.lightroomPort,
     lightroomListenPort: defaults.lightroomListenPort,
+    stripLayout: DEFAULT_STRIP_LAYOUT,
+    stripTextColor: "",
+    stripBarFillColor: "",
+    stripBarBackgroundColor: "",
+    stripBackgroundColor: "",
+    stripBackgroundImage: "",
   };
 }
 
@@ -80,6 +99,18 @@ export function normalizeConfig(raw: Partial<LumenConfig>): LumenConfig {
     lightroomListenPort: port(
       raw.lightroomListenPort,
       base.lightroomListenPort,
+    ),
+    stripLayout: normalizeStripLayout(raw.stripLayout, base.stripLayout),
+    stripTextColor: normalizeHexColor(raw.stripTextColor, ""),
+    stripBarFillColor: normalizeHexColor(raw.stripBarFillColor, ""),
+    stripBarBackgroundColor: normalizeHexColor(
+      raw.stripBarBackgroundColor,
+      "",
+    ),
+    stripBackgroundColor: normalizeHexColor(raw.stripBackgroundColor, ""),
+    stripBackgroundImage: normalizeBackgroundImage(
+      raw.stripBackgroundImage,
+      "",
     ),
   };
 }

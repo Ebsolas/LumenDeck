@@ -20,10 +20,18 @@ import {
   KNOB_PAGES,
   pageIndexWrap,
   paramForSlot,
+  percentOf,
   psDialById,
   sliderById,
 } from "../shared/clamp.ts";
 import type { AppKind } from "../shared/protocol.ts";
+import {
+  encoderFeedbackPayload,
+  normalizePressAction,
+  normalizeStripLayout,
+  type StripAppearance,
+  stripLayoutPath,
+} from "../shared/strip.ts";
 
 type Instance = {
   context: string;
@@ -47,8 +55,39 @@ function pushGlobalSettings(): void {
     photoshopPort: config.photoshopPort,
     lightroomPort: config.lightroomPort,
     lightroomListenPort: config.lightroomListenPort,
+    stripLayout: config.stripLayout,
+    stripTextColor: config.stripTextColor,
+    stripBarFillColor: config.stripBarFillColor,
+    stripBarBackgroundColor: config.stripBarBackgroundColor,
+    stripBackgroundColor: config.stripBackgroundColor,
+    stripBackgroundImage: config.stripBackgroundImage,
     configPath: configFilePath,
   });
+}
+
+function stripAppearance(): StripAppearance {
+  return {
+    layout: config.stripLayout,
+    textColor: config.stripTextColor,
+    barFillColor: config.stripBarFillColor,
+    barBackgroundColor: config.stripBarBackgroundColor,
+    backgroundColor: config.stripBackgroundColor,
+    backgroundImage: config.stripBackgroundImage,
+  };
+}
+
+function applyEncoderLayout(inst: Instance): void {
+  if (inst.controller !== "Encoder") return;
+  const def = actionByUuid(inst.uuid);
+  if (!def?.controllers.includes("Encoder")) return;
+  od.setFeedbackLayout(inst.context, stripLayoutPath(config.stripLayout));
+}
+
+function applyEncoderLayouts(): void {
+  for (const inst of instances.values()) {
+    applyEncoderLayout(inst);
+    refreshInstance(inst);
+  }
 }
 
 export async function run(
@@ -101,11 +140,9 @@ async function handleEvent(ev: OdEvent): Promise<void> {
         settings: (payload.settings as Record<string, unknown>) ?? {},
         controller: String(payload.controller ?? "Keypad"),
       });
-      const def = actionByUuid(String(ev.action ?? ""));
-      if (def?.controllers.includes("Encoder")) {
-        od.setFeedbackLayout(context, "$A1");
-      }
-      refreshInstance(instances.get(context)!);
+      const inst = instances.get(context)!;
+      applyEncoderLayout(inst);
+      refreshInstance(inst);
       break;
     }
     case "willDisappear":
@@ -132,11 +169,33 @@ async function handleEvent(ev: OdEvent): Promise<void> {
         lightroomListenPort: typeof s.lightroomListenPort === "number"
           ? s.lightroomListenPort
           : config.lightroomListenPort,
+        stripLayout: normalizeStripLayout(s.stripLayout, config.stripLayout),
+        stripTextColor: typeof s.stripTextColor === "string"
+          ? s.stripTextColor
+          : config.stripTextColor,
+        stripBarFillColor: typeof s.stripBarFillColor === "string"
+          ? s.stripBarFillColor
+          : config.stripBarFillColor,
+        stripBarBackgroundColor: typeof s.stripBarBackgroundColor === "string"
+          ? s.stripBarBackgroundColor
+          : config.stripBarBackgroundColor,
+        stripBackgroundColor: typeof s.stripBackgroundColor === "string"
+          ? s.stripBackgroundColor
+          : config.stripBackgroundColor,
+        stripBackgroundImage: typeof s.stripBackgroundImage === "string"
+          ? s.stripBackgroundImage
+          : config.stripBackgroundImage,
       });
       const portsChanged = next.photoshopPort !== config.photoshopPort ||
         next.lightroomPort !== config.lightroomPort ||
         next.lightroomListenPort !== config.lightroomListenPort;
-      if (!portsChanged) break;
+      const stripChanged = next.stripLayout !== config.stripLayout ||
+        next.stripTextColor !== config.stripTextColor ||
+        next.stripBarFillColor !== config.stripBarFillColor ||
+        next.stripBarBackgroundColor !== config.stripBarBackgroundColor ||
+        next.stripBackgroundColor !== config.stripBackgroundColor ||
+        next.stripBackgroundImage !== config.stripBackgroundImage;
+      if (!portsChanged && !stripChanged) break;
       config = next;
       saveConfig(config, path.dirname(configFilePath));
       try {
@@ -148,19 +207,22 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       } catch {
         // ignore
       }
-      try {
-        await bridge.rebind(config);
-        od.logMessage(
-          `bridge rebound ps=${config.photoshopPort} lr=${config.lightroomPort} lrListen=${config.lightroomListenPort}`,
-        );
-      } catch (err) {
-        od.logMessage(
-          `bridge rebind failed: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
+      if (portsChanged) {
+        try {
+          await bridge.rebind(config);
+          od.logMessage(
+            `bridge rebound ps=${config.photoshopPort} lr=${config.lightroomPort} lrListen=${config.lightroomListenPort}`,
+          );
+        } catch (err) {
+          od.logMessage(
+            `bridge rebind failed: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
       }
       pushGlobalSettings();
+      if (stripChanged) applyEncoderLayouts();
       break;
     }
     case "keyDown":
@@ -171,7 +233,9 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       break;
     case "dialDown": {
       const inst = instances.get(context);
-      const def = inst ? actionByUuid(inst.uuid) : undefined;
+      if (!inst) break;
+      if (normalizePressAction(inst.settings.pressAction) === "none") break;
+      const def = actionByUuid(inst.uuid);
       if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
         await fireReset(context);
       } else if (def?.cmd === "lr.page.cycle") {
@@ -183,7 +247,9 @@ async function handleEvent(ev: OdEvent): Promise<void> {
     }
     case "touchTap": {
       const inst = instances.get(context);
-      const def = inst ? actionByUuid(inst.uuid) : undefined;
+      if (!inst) break;
+      if (normalizePressAction(inst.settings.pressAction) === "none") break;
+      const def = actionByUuid(inst.uuid);
       if (def?.app === "lightroom-classic" && typeof def.slot === "number") {
         await fireReset(context);
       }
@@ -271,8 +337,11 @@ function refreshInstance(inst: Instance): void {
   const def = actionByUuid(inst.uuid);
   if (!def) return;
   if (def.controllers.includes("Encoder") && inst.controller === "Encoder") {
-    const { title, value } = feedbackFor(def);
-    od.setFeedback(inst.context, { title, value });
+    const { title, value, percent } = feedbackFor(def);
+    od.setFeedback(
+      inst.context,
+      encoderFeedbackPayload(stripAppearance(), title, value, percent),
+    );
   } else {
     const title = keyTitle(def);
     if (title) od.setTitle(inst.context, title);
@@ -281,12 +350,16 @@ function refreshInstance(inst: Instance): void {
 
 function feedbackFor(
   def: ReturnType<typeof actionByUuid> & object,
-): { title: string; value: string } {
+): { title: string; value: string; percent?: number } {
   if (!def) return { title: "", value: "" };
   if (def.app === "photoshop" && def.dialId) {
     const spec = psDialById(def.dialId);
     const raw = Number(psState[def.dialId] ?? spec.reset);
-    return { title: spec.label, value: formatValue(spec, raw) };
+    return {
+      title: spec.label,
+      value: formatValue(spec, raw),
+      percent: percentOf(spec, raw),
+    };
   }
   if (def.app === "lightroom-classic" && typeof def.slot === "number") {
     const page = pageIndexWrap(Number(lrState.page ?? 0));
@@ -298,6 +371,7 @@ function feedbackFor(
     return {
       title: `${pageLabel} ${spec.label}`,
       value: formatValue(spec, raw),
+      percent: percentOf(spec, raw),
     };
   }
   if (def.cmd === "lr.page.cycle") {

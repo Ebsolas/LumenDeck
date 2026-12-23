@@ -17,7 +17,7 @@
         margin: 8px 0 2px;
         color: #bbb;
       }
-      input {
+      input, select {
         width: 100%;
         box-sizing: border-box;
         background: #111;
@@ -47,6 +47,13 @@
       <label>Preset name</label>
       <input id="presetName" />
     </div>
+    <div id="encoder-press" hidden>
+      <label>Knob / strip tap</label>
+      <select id="pressAction">
+        <option value="reset">Reset to default</option>
+        <option value="none">Do nothing</option>
+      </select>
+    </div>
     <div id="global">
       <label>Pairing token (read-only)</label>
       <input id="token" readonly />
@@ -56,11 +63,29 @@
       <input id="lightroomPort" type="number" />
       <label>Lightroom listen port (LR receives)</label>
       <input id="lightroomListenPort" type="number" />
+      <label>Touch strip layout</label>
+      <select id="stripLayout">
+        <option value="classic">Classic (title, icon, value)</option>
+        <option value="bar">Bar (title, value, percentage bar)</option>
+        <option value="icon">Icon (title, icon)</option>
+      </select>
+      <label>Strip text color (empty = default)</label>
+      <input id="stripTextColor" placeholder="#ffffff" />
+      <label>Bar fill color (empty = default)</label>
+      <input id="stripBarFillColor" placeholder="#3d8bfd" />
+      <label>Bar background color (empty = default)</label>
+      <input id="stripBarBackgroundColor" placeholder="#222222" />
+      <label>Section background color (empty = none)</label>
+      <input id="stripBackgroundColor" placeholder="#000000" />
+      <label>Section background image (plugin-relative path or data URL)</label>
+      <input id="stripBackgroundImage" />
       <p class="hint">Config file: <code id="configPath"></code></p>
       <p class="hint">
         Port changes restart the bridge listeners immediately. Photoshop UXP
         still only allows port 19841 unless you also edit the UXP
-        <code>manifest.json</code> network domains.
+        <code>manifest.json</code> network domains. Strip layout and colors
+        apply to encoder cells immediately. Empty color fields keep the
+        current look. A strip tap is a knob press on akp05 v0.12.0.
       </p>
     </div>
     <script>
@@ -84,6 +109,10 @@
           document.getElementById("lr-preset").hidden = false;
           document.getElementById("presetName").value = settings.presetName || "";
         }
+        if ((parsed.payload && parsed.payload.controller) === "Encoder") {
+          document.getElementById("encoder-press").hidden = false;
+          document.getElementById("pressAction").value = settings.pressAction || "reset";
+        }
         function saveLocal() {
           ws.send(
             JSON.stringify({
@@ -93,6 +122,7 @@
                 actionSet: document.getElementById("actionSet").value,
                 actionName: document.getElementById("actionName").value,
                 presetName: document.getElementById("presetName").value,
+                pressAction: document.getElementById("pressAction").value || "reset",
               },
             }),
           );
@@ -106,14 +136,24 @@
                 photoshopPort: Number(document.getElementById("photoshopPort").value),
                 lightroomPort: Number(document.getElementById("lightroomPort").value),
                 lightroomListenPort: Number(document.getElementById("lightroomListenPort").value),
+                stripLayout: document.getElementById("stripLayout").value,
+                stripTextColor: document.getElementById("stripTextColor").value,
+                stripBarFillColor: document.getElementById("stripBarFillColor").value,
+                stripBarBackgroundColor: document.getElementById("stripBarBackgroundColor").value,
+                stripBackgroundColor: document.getElementById("stripBackgroundColor").value,
+                stripBackgroundImage: document.getElementById("stripBackgroundImage").value,
               },
             }),
           );
         }
-        ["actionSet", "actionName", "presetName"].forEach(function (k) {
+        ["actionSet", "actionName", "presetName", "pressAction"].forEach(function (k) {
           document.getElementById(k).oninput = saveLocal;
+          document.getElementById(k).onchange = saveLocal;
         });
-        ["photoshopPort", "lightroomPort", "lightroomListenPort"].forEach(function (k) {
+        ["photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout"].forEach(function (k) {
+          document.getElementById(k).onchange = saveGlobal;
+        });
+        ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
         });
         ws.onmessage = function (ev) {
@@ -124,6 +164,12 @@
             document.getElementById("photoshopPort").value = s.photoshopPort || 19841;
             document.getElementById("lightroomPort").value = s.lightroomPort || 19842;
             document.getElementById("lightroomListenPort").value = s.lightroomListenPort || 19843;
+            document.getElementById("stripLayout").value = s.stripLayout || "classic";
+            document.getElementById("stripTextColor").value = s.stripTextColor || "";
+            document.getElementById("stripBarFillColor").value = s.stripBarFillColor || "";
+            document.getElementById("stripBarBackgroundColor").value = s.stripBarBackgroundColor || "";
+            document.getElementById("stripBackgroundColor").value = s.stripBackgroundColor || "";
+            document.getElementById("stripBackgroundImage").value = s.stripBackgroundImage || "";
             document.getElementById("configPath").textContent = s.configPath || "%APPDATA%\\LumenDeck\\config.json";
           }
         };

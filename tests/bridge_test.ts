@@ -7,13 +7,14 @@ import {
   LineBuffer,
   parseMessage,
 } from "../src/shared/protocol.ts";
-import type { LumenConfig } from "../src/shared/config.ts";
+import { emptyConfig, type LumenConfig } from "../src/shared/config.ts";
 import * as net from "node:net";
 import { defaultPsState, dispatchPhotoshop } from "../src/shared/commands.ts";
 import { netTest } from "./async_net.ts";
 
 function cfg(): LumenConfig {
   return {
+    ...emptyConfig(),
     token: "a".repeat(32),
     photoshopPort: 0,
     lightroomPort: 0,

@@ -88,6 +88,41 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 - Photoshop **Run Action**: set action set + action name in the PI.
 - Lightroom **Apply Preset**: set the preset name in the PI.
 - Lightroom knob pages: the **Knob Page** key cycles Tone / Range / Color / Presence. Push a develop knob to reset that slider.
+- N4 Pro touch strip: layout and colors are global (`stripLayout`, `stripTextColor`, `stripBarFillColor`, `stripBarBackgroundColor`, `stripBackgroundColor`, `stripBackgroundImage`). Per-knob **Knob / strip tap** is `pressAction`: `reset` (default) or `none`.
+
+## N4 Pro touch strip
+
+The 800×130 strip is encoder LCD feedback (four 200×100 cells), not a Craft Touch Bar. OpenDeck loads custom layouts from the plugin `layouts/` folder.
+
+**Settings** (property inspector on any LumenDeck action, or `%APPDATA%\LumenDeck\config.json`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `stripLayout` | `classic` | `classic` (title + icon + value, same geometry as `$A1`), `bar` (title + value + percentage bar), `icon` (title + icon). |
+| `stripTextColor` | empty | Hex `#rgb` / `#rrggbb` for title and value. Empty keeps the renderer default. |
+| `stripBarFillColor` | empty | Bar fill when layout is `bar`. |
+| `stripBarBackgroundColor` | empty | Bar track when layout is `bar`. |
+| `stripBackgroundColor` | empty | Optional per-section solid fill (1×1 PNG data URL). |
+| `stripBackgroundImage` | empty | Optional per-section pixmap (plugin-relative path or data URL). |
+| `pressAction` (per knob) | `reset` | Strip tap is a knob press in akp05 v0.12.0. `reset` keeps current push-to-reset / page-cycle; `none` ignores the press. |
+
+Empty color fields keep today’s look. `classic` with no overrides is the previous `$A1` title/icon/value layout.
+
+**Parity (short):**
+
+| VSD Craft | Now |
+| --- | --- |
+| Per-section title / live value | yes (`setFeedback`) |
+| Per-section icon | partial (encoder pixmap) |
+| Value bar | yes (`layouts/bar.json`) |
+| Background color / image per section | partial (layout pixmap) |
+| Full-width / GIF background | no (akp05 tiles four images into BGPIC; no GIF) |
+| Module width, transparency, borders | no |
+| Tap section | partial (same as knob press; `pressAction` reset/none) |
+| Long press, swipe, raw coordinates | no (akp05 ignores `0x38`/`0x39` and ARX; see REPORT) |
+| Strip as buttons / Touchbar Mode / weather | no (strip is encoder LCD, not an action host) |
+
+Swipe, long-press, independent Touchbar Mode, and GIF/full-width underlays need an akp05 patch (forward `0x38`/`0x39` and section taps as `touchscreenPress`, optionally raw ARX, plus a background layer under the four tiles). LumenDeck cannot send HID.
 
 ## N4 Pro knob RGB
 

@@ -60,6 +60,10 @@ function main(): void {
     path.join(ROOT, "src/plugin/pi/index.html"),
     path.join(pluginRoot, "pi/index.html"),
   );
+  copyDir(
+    path.join(ROOT, "src/plugin/layouts"),
+    path.join(pluginRoot, "layouts"),
+  );
   fs.mkdirSync(path.join(pluginRoot, "bin"), { recursive: true });
 
   const bundle = spawnSync("deno", [
