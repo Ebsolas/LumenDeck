@@ -1,0 +1,30 @@
+{
+  "id": "com.lumendeck.photoshop",
+  "name": "LumenDeck Photoshop Bridge",
+  "version": "1.0.0",
+  "main": "index.js",
+  "manifestVersion": 5,
+  "host": [
+    {
+      "app": "PS",
+      "minVersion": "23.0.0"
+    }
+  ],
+  "entryPoints": [
+    {
+      "type": "command",
+      "id": "lumendeck.reconnect",
+      "label": {
+        "default": "LumenDeck: Reconnect"
+      }
+    }
+  ],
+  "requiredPermissions": {
+    "network": {
+      "domains": [
+        "ws://127.0.0.1:19841",
+        "ws://localhost:19841"
+      ]
+    }
+  }
+}

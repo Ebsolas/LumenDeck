@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LumenDeck</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        color: #eee;
+        background: #1b1d22;
+        margin: 0;
+        padding: 8px 12px;
+        font-size: 13px;
+      }
+      label {
+        display: block;
+        margin: 8px 0 2px;
+        color: #bbb;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        background: #111;
+        color: #eee;
+        border: 1px solid #444;
+        padding: 4px 6px;
+      }
+      code {
+        font-size: 11px;
+        word-break: break-all;
+      }
+      .hint {
+        color: #888;
+        font-size: 11px;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ps-action" hidden>
+      <label>Action set</label>
+      <input id="actionSet" />
+      <label>Action name</label>
+      <input id="actionName" />
+    </div>
+    <div id="lr-preset" hidden>
+      <label>Preset name</label>
+      <input id="presetName" />
+    </div>
+    <div id="global">
+      <label>Pairing token (read-only)</label>
+      <input id="token" readonly />
+      <label>Photoshop WebSocket port</label>
+      <input id="photoshopPort" type="number" />
+      <label>Lightroom TCP port (plugin listens)</label>
+      <input id="lightroomPort" type="number" />
+      <label>Lightroom listen port (LR receives)</label>
+      <input id="lightroomListenPort" type="number" />
+      <p class="hint">Config file: <code id="configPath"></code></p>
+    </div>
+    <script>
+      let ws, context, uuid;
+      function connectElgatoStreamDeckSocket(port, id, registerEvent, info, actionInfo) {
+        context = JSON.parse(actionInfo).context;
+        const parsed = JSON.parse(actionInfo);
+        uuid = parsed.action;
+        const settings = parsed.payload.settings || {};
+        ws = new WebSocket("ws://127.0.0.1:" + port);
+        ws.onopen = function () {
+          ws.send(JSON.stringify({ event: registerEvent, uuid: id }));
+          ws.send(JSON.stringify({ event: "getGlobalSettings", context: id }));
+        };
+        if (uuid.indexOf("ps.action.run") >= 0) {
+          document.getElementById("ps-action").hidden = false;
+          document.getElementById("actionSet").value = settings.actionSet || "Default Actions";
+          document.getElementById("actionName").value = settings.actionName || "";
+        }
+        if (uuid.indexOf("lr.preset") >= 0) {
+          document.getElementById("lr-preset").hidden = false;
+          document.getElementById("presetName").value = settings.presetName || "";
+        }
+        function saveLocal() {
+          ws.send(
+            JSON.stringify({
+              event: "setSettings",
+              context: context,
+              payload: {
+                actionSet: document.getElementById("actionSet").value,
+                actionName: document.getElementById("actionName").value,
+                presetName: document.getElementById("presetName").value,
+              },
+            }),
+          );
+        }
+        function saveGlobal() {
+          ws.send(
+            JSON.stringify({
+              event: "setGlobalSettings",
+              context: id,
+              payload: {
+                photoshopPort: Number(document.getElementById("photoshopPort").value),
+                lightroomPort: Number(document.getElementById("lightroomPort").value),
+                lightroomListenPort: Number(document.getElementById("lightroomListenPort").value),
+              },
+            }),
+          );
+        }
+        ["actionSet", "actionName", "presetName"].forEach(function (k) {
+          document.getElementById(k).oninput = saveLocal;
+        });
+        ["photoshopPort", "lightroomPort", "lightroomListenPort"].forEach(function (k) {
+          document.getElementById(k).onchange = saveGlobal;
+        });
+        ws.onmessage = function (ev) {
+          const data = JSON.parse(ev.data);
+          if (data.event === "didReceiveGlobalSettings") {
+            const s = data.payload.settings || {};
+            document.getElementById("token").value = s.token || "";
+            document.getElementById("photoshopPort").value = s.photoshopPort || 19841;
+            document.getElementById("lightroomPort").value = s.lightroomPort || 19842;
+            document.getElementById("lightroomListenPort").value = s.lightroomListenPort || 19843;
+            document.getElementById("configPath").textContent = s.configPath || "%APPDATA%\\LumenDeck\\config.json";
+          }
+        };
+      }
+    </script>
+  </body>
+</html>
