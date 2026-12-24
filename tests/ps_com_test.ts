@@ -229,6 +229,10 @@ Deno.test("COM helper never launches Photoshop", () => {
   assertEquals(/CreateObject\s*\(\s*['"]Photoshop/i.test(src), false);
   assertEquals(src.includes("GetActiveObject"), true);
   assertEquals(src.includes("Get-Process -Name 'Photoshop'"), true);
+  assertEquals(src.includes("InvalidOperationException 'busy'"), true);
+  assertEquals(src.includes("Start-Sleep -Milliseconds 200"), false);
+  assertEquals(src.includes("Start-Sleep -Milliseconds 40"), true);
+  assertEquals(src.includes("-2147418102"), true);
 });
 
 netTest("newline JSON framing with fake helper", async () => {
@@ -303,6 +307,57 @@ netTest("command timeout", async () => {
   );
   await client.stop();
 });
+
+netTest(
+  "busy is a distinct error and does not restart the helper",
+  async () => {
+    const client = new PhotoshopComClient({
+      spawn: spawnFake({ FAKE_PS_BUSY_COUNT: "2" }),
+      commandTimeoutMs: 3000,
+      pollMs: 30_000,
+      idlePollMs: 30_000,
+    });
+    client.start();
+    await assertRejects(
+      () => client.sendCommand("ps.undo", {}),
+      Error,
+      "busy",
+    );
+    await assertRejects(
+      () => client.sendCommand("ps.undo", {}),
+      Error,
+      "busy",
+    );
+    const data = await client.sendCommand("ps.undo", {});
+    assertEquals(typeof data.tool, "string");
+    await client.stop();
+  },
+);
+
+netTest(
+  "commands do not pile up while a timed-out call is still in the helper",
+  async () => {
+    const client = new PhotoshopComClient({
+      spawn: spawnFake(),
+      commandTimeoutMs: 150,
+      pollMs: 30_000,
+      idlePollMs: 30_000,
+    });
+    client.start();
+    const hung = client.sendRawCommand("ps.__hang", {});
+    const second = client.sendCommand("ps.undo", {});
+    await assertRejects(() => hung, Error, "command timeout");
+    const started = Date.now();
+    const data = await second;
+    assertEquals(typeof data.tool, "string");
+    assertEquals(
+      Date.now() - started >= 1000,
+      true,
+      "second command must wait for hang restart",
+    );
+    await client.stop();
+  },
+);
 
 async function freePort(): Promise<number> {
   return await new Promise((resolve, reject) => {

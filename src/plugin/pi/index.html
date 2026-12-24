@@ -146,6 +146,44 @@
       </select>
       <label>Swipe UDP port (0 = off)</label>
       <input id="stripSwipePort" type="number" />
+      <label>Drive knob LEDs from LumenDeck</label>
+      <select id="knobLedEnabled">
+        <option value="false">No (leave device plugin defaults)</option>
+        <option value="true">Yes</option>
+      </select>
+      <label>Knob LED off</label>
+      <select id="knobLedOff">
+        <option value="false">On</option>
+        <option value="true">Off</option>
+      </select>
+      <label>Knob 1 color</label>
+      <input id="knobLedColor0" placeholder="#ff0000" />
+      <label>Knob 2 color</label>
+      <input id="knobLedColor1" placeholder="#00ff00" />
+      <label>Knob 3 color</label>
+      <input id="knobLedColor2" placeholder="#0000ff" />
+      <label>Knob 4 color</label>
+      <input id="knobLedColor3" placeholder="#ffff00" />
+      <label>Knob LED brightness (0–100)</label>
+      <input id="knobLedBrightness" type="number" min="0" max="100" />
+      <label>Photoshop knob 1 color (empty = default)</label>
+      <input id="knobLedPs0" placeholder="#ff0000" />
+      <label>Photoshop knob 2 color (empty = default)</label>
+      <input id="knobLedPs1" placeholder="#00ff00" />
+      <label>Photoshop knob 3 color (empty = default)</label>
+      <input id="knobLedPs2" placeholder="#0000ff" />
+      <label>Photoshop knob 4 color (empty = default)</label>
+      <input id="knobLedPs3" placeholder="#ffff00" />
+      <label>Lightroom knob 1 color (empty = default)</label>
+      <input id="knobLedLr0" placeholder="#ff0000" />
+      <label>Lightroom knob 2 color (empty = default)</label>
+      <input id="knobLedLr1" placeholder="#00ff00" />
+      <label>Lightroom knob 3 color (empty = default)</label>
+      <input id="knobLedLr2" placeholder="#0000ff" />
+      <label>Lightroom knob 4 color (empty = default)</label>
+      <input id="knobLedLr3" placeholder="#ffff00" />
+      <label>Knob LED UDP port (0 = off)</label>
+      <input id="knobLedPort" type="number" />
       <p class="hint">Config file: <code id="configPath"></code></p>
       <p class="hint">
         Port changes restart the bridge listeners immediately. COM is the
@@ -154,7 +192,7 @@
         unless you also edit the UXP
         <code>manifest.json</code> network domains. Strip layout and colors
         apply to encoder cells immediately. Empty color fields keep the
-        current look. Patched akp05 0.12.0-lumen1 sends strip taps as
+        current look. Patched akp05 0.12.0-lumen2 sends strip taps as
         <code>touchTap</code> (open / pick the per-knob function menu) and
         knob clicks as <code>dialDown</code> (reset, or pick if the menu is
         open). Stock akp05 reports a section tap as a knob press
@@ -166,6 +204,10 @@
         are ignored. A timeout (default 5 s) cancels the menu without
         changing the selection. Picker layout shows glyph + live value only;
         the menu shows glyphs (center highlighted) and dots, no names.
+        Knob LEDs require patched akp05 0.12.0-lumen2. Leave
+        “Drive knob LEDs from LumenDeck” on No to keep the device plugin’s
+        config.toml / leds.toml colors. Per-app colors apply when that
+        app’s profile is showing on the deck.
       </p>
     </div>
     <script>
@@ -222,6 +264,14 @@
             }),
           );
         }
+        function colorRow(prefix) {
+          return [
+            document.getElementById(prefix + "0").value,
+            document.getElementById(prefix + "1").value,
+            document.getElementById(prefix + "2").value,
+            document.getElementById(prefix + "3").value,
+          ];
+        }
         function saveGlobal() {
           ws.send(
             JSON.stringify({
@@ -241,6 +291,13 @@
                 swipeLeftAction: document.getElementById("swipeLeftAction").value,
                 swipeRightAction: document.getElementById("swipeRightAction").value,
                 stripSwipePort: Number(document.getElementById("stripSwipePort").value),
+                knobLedEnabled: document.getElementById("knobLedEnabled").value === "true",
+                knobLedOff: document.getElementById("knobLedOff").value === "true",
+                knobLedBrightness: Number(document.getElementById("knobLedBrightness").value),
+                knobLedColors: colorRow("knobLedColor"),
+                knobLedColorsPhotoshop: colorRow("knobLedPs"),
+                knobLedColorsLightroom: colorRow("knobLedLr"),
+                knobLedPort: Number(document.getElementById("knobLedPort").value),
               },
             }),
           );
@@ -249,10 +306,10 @@
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });
-        ["photoshopBackend", "photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort"].forEach(function (k) {
+        ["photoshopBackend", "photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort", "knobLedEnabled", "knobLedOff", "knobLedBrightness", "knobLedPort"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
         });
-        ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage"].forEach(function (k) {
+        ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage", "knobLedColor0", "knobLedColor1", "knobLedColor2", "knobLedColor3", "knobLedPs0", "knobLedPs1", "knobLedPs2", "knobLedPs3", "knobLedLr0", "knobLedLr1", "knobLedLr2", "knobLedLr3"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
         });
         ws.onmessage = function (ev) {
@@ -273,6 +330,18 @@
             document.getElementById("swipeLeftAction").value = s.swipeLeftAction || "page.prev";
             document.getElementById("swipeRightAction").value = s.swipeRightAction || "page.next";
             document.getElementById("stripSwipePort").value = s.stripSwipePort === 0 ? 0 : (s.stripSwipePort || 19844);
+            document.getElementById("knobLedEnabled").value = s.knobLedEnabled ? "true" : "false";
+            document.getElementById("knobLedOff").value = s.knobLedOff ? "true" : "false";
+            document.getElementById("knobLedBrightness").value = s.knobLedBrightness === 0 ? 0 : (s.knobLedBrightness || 100);
+            const cols = s.knobLedColors || ["", "", "", ""];
+            const ps = s.knobLedColorsPhotoshop || ["", "", "", ""];
+            const lr = s.knobLedColorsLightroom || ["", "", "", ""];
+            for (let i = 0; i < 4; i++) {
+              document.getElementById("knobLedColor" + i).value = cols[i] || "";
+              document.getElementById("knobLedPs" + i).value = ps[i] || "";
+              document.getElementById("knobLedLr" + i).value = lr[i] || "";
+            }
+            document.getElementById("knobLedPort").value = s.knobLedPort === 0 ? 0 : (s.knobLedPort || 19845);
             document.getElementById("configPath").textContent = s.configPath || "%APPDATA%\\LumenDeck\\config.json";
           }
         };

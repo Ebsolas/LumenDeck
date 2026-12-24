@@ -16,6 +16,11 @@ import {
   type StripLayoutId,
   type SwipeAction,
 } from "./strip.ts";
+import {
+  emptyLedFields,
+  type LumenLedFields,
+  normalizeLedFields,
+} from "./leds.ts";
 
 export type PhotoshopBackend = "com" | "uxp";
 
@@ -34,7 +39,7 @@ export type LumenConfig = {
   stripSwipePort: number;
   swipeLeftAction: SwipeAction;
   swipeRightAction: SwipeAction;
-};
+} & LumenLedFields;
 
 export function defaultConfigDir(): string {
   if (process.env.LUMENDECK_CONFIG_DIR) return process.env.LUMENDECK_CONFIG_DIR;
@@ -90,6 +95,7 @@ export function emptyConfig(): LumenConfig {
     stripSwipePort: DEFAULT_STRIP_SWIPE_PORT,
     swipeLeftAction: DEFAULT_SWIPE_LEFT,
     swipeRightAction: DEFAULT_SWIPE_RIGHT,
+    ...emptyLedFields(),
   };
 }
 
@@ -161,6 +167,7 @@ export function normalizeConfig(raw: Partial<LumenConfig>): LumenConfig {
       raw.swipeRightAction,
       base.swipeRightAction,
     ),
+    ...normalizeLedFields(raw),
   };
 }
 

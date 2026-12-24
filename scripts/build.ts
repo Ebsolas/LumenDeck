@@ -246,7 +246,7 @@ function main(): void {
   const stockAkp =
     "<local-path>";
   const patchedAkp =
-    "<local-path>/dist-lumen/opendeck-akp05-lumen1.plugin.zip";
+    "<local-path>/dist-lumen/opendeck-akp05-lumen2.plugin.zip";
   if (!fs.existsSync(stockAkp)) {
     throw new Error(`missing stock akp05 zip: ${stockAkp}`);
   }
@@ -256,7 +256,7 @@ function main(): void {
   fs.copyFileSync(stockAkp, path.join(DIST, "opendeck-akp05.plugin.zip"));
   fs.copyFileSync(
     patchedAkp,
-    path.join(DIST, "opendeck-akp05-lumen1.plugin.zip"),
+    path.join(DIST, "opendeck-akp05-lumen2.plugin.zip"),
   );
 
   const sums: string[] = [];

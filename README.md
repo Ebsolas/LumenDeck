@@ -17,6 +17,8 @@ Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
 - Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle or per-encoder Photoshop undo
 - Strip function picker: menu state machine (open / wrap-scroll / pick / timeout cancel / persist), plugin round-trip against a fake OpenDeck socket, glyph+value layout (no title)
 - Dial coalescing: ticks that arrive while a command is in flight become one follow-up call with the summed ticks
+- Photoshop busy/stroke: fake helper `busy` during ticks → one final apply; strip shows the pending value with a `~` suffix; COM helper returns `busy` quickly; commands do not pile up after a timeout
+- Knob LED UDP: unset config sends nothing; enabled PI/config sends clamped JSON to `127.0.0.1:19845`
 - Simulator: talks to `BridgeHub` over the real protocol, CSRF/origin blocks, token never appears in the UI JSON
 - Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
 - Profile JSON shape against OpenDeck 2.14.3 disk schema
@@ -69,7 +71,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
 ## Windows install
 
-1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin. For strip tap / long press / swipe, install `opendeck-akp05-lumen1.plugin.zip` from this ISO (folder name matches stock). To restore stock v0.12.0, install `opendeck-akp05.plugin.zip` instead.
+1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin. For strip tap / long press / swipe / live knob RGB, install `opendeck-akp05-lumen2.plugin.zip` from this ISO (folder name matches stock). To restore stock v0.12.0, install `opendeck-akp05.plugin.zip` instead.
 2. **Node.js 20+ LTS** is required if you use the `.cjs` plugin entry (`CodePath`). If `bin/lumendeck.exe` is present, OpenDeck uses `CodePathWin` and Node is not required for the deck plugin.
 3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`. OpenDeck 2.14.3 always replaces the existing folder of the same name (it does not compare Version). The packaged `manifest.json` `Version` is stamped `1.1.0-b<N>` so the Plugins list shows that the new zip landed. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\manifest.json` Version matches `dist/VERSION`.
 4. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
@@ -169,7 +171,7 @@ Empty text/bar color fields keep the renderer defaults. Strip background default
 | Swipe left/right | yes with patched akp05 via localhost UDP 19844 (OpenDeck 2.14.3 has no swipe event); stock drops `0x38`/`0x39` |
 | Strip as buttons / Touchbar Mode / weather | no (strip is encoder LCD, not an action host) |
 
-Patched **opendeck-akp05 0.12.0-lumen1** forwards section taps as OpenDeck `touchscreenPress` → `touchTap`, and swipes as UDP JSON to `127.0.0.1:19844`. Full-width strip background is a software underlay under the four BGPIC tiles (`strip_background` in the akp05 config). GIF / Touchbar Mode / raw ARX streaming are still out of scope. LumenDeck cannot send HID.
+Patched **opendeck-akp05 0.12.0-lumen2** forwards section taps as OpenDeck `touchscreenPress` → `touchTap`, swipes as UDP JSON to `127.0.0.1:19844`, and live knob LED JSON on `127.0.0.1:19845`. Full-width strip background is a software underlay under the four BGPIC tiles (`strip_background` in the akp05 config). GIF / Touchbar Mode / raw ARX streaming are still out of scope. LumenDeck cannot send HID; lumen2 applies LED HID when LumenDeck (or `leds.toml`) asks.
 
 ## Icons
 
@@ -242,12 +244,12 @@ After this plugin update, rerun `app-switching/setup-app-switching.ps1 -Force` a
 
 ## Replace or restore the N4 Pro device plugin
 
-The zip folder name is `com.github.ambiso.opendeck-akp05.sdPlugin` for both stock and lumen1, so Install from file replaces the same plugin.
+The zip folder name is `com.github.ambiso.opendeck-akp05.sdPlugin` for stock, lumen1, and lumen2, so Install from file replaces the same plugin.
 
-**Install the strip-input patch (0.12.0-lumen1):**
+**Install the strip + live RGB patch (0.12.0-lumen2):**
 
-1. OpenDeck → Plugins → Install from file → `opendeck-akp05-lumen1.plugin.zip` (on this ISO).
-2. Leave `%APPDATA%\opendeck-akp05\config.toml` in place (`bgpic`, `vibration`, `[leds]` keep working). Optional new keys: `strip_as_knob_press` (default false), `strip_swipe_port` (default 19844, `0` off), `strip_background` (JPEG/PNG/BMP underlay).
+1. OpenDeck → Plugins → Install from file → `opendeck-akp05-lumen2.plugin.zip` (on this ISO).
+2. Leave `%APPDATA%\opendeck-akp05\config.toml` in place (`bgpic`, `vibration`, `[leds]` keep working). Optional keys: `strip_as_knob_press` (default false), `strip_swipe_port` (default 19844, `0` off), `strip_background` (JPEG/PNG/BMP underlay), `led_udp_port` (default 19845, `0` off).
 3. Reconnect the deck or restart OpenDeck.
 
 **Restore stock v0.12.0:**
@@ -275,32 +277,38 @@ Start the OpenDeck LumenDeck plugin first so the simulator can connect. The simu
 
 ## N4 Pro knob RGB
 
-Knob LEDs are owned by the **opendeck-akp05** device plugin (installed v0.12.0), not by LumenDeck. Copy the examples in `n4-leds/` into `%APPDATA%\opendeck-akp05\` (same folder as that plugin's `config.toml`).
+**lumen2 of the device plugin is required** for live colors. Install `opendeck-akp05-lumen2.plugin.zip`. Stock v0.12.0 and lumen1 still only apply `[leds]` on device connect.
 
-Keys (full `config.toml`):
+### Live config from LumenDeck
 
-| Key | Meaning |
-| --- | --- |
-| `bgpic` | `true` tries the experimental full-width touch-strip renderer. Keep this on for N4 Pro layouts that use encoder LCD feedback. |
-| `vibration` | `false` silences key-press vibration on N4 Pro-family firmware. |
-| `[leds] brightness` | Global knob LED brightness, integer **0–100**. **0 is off**. Default is 100 if omitted. |
-| `[leds.mode.Static] colors` | One RGB triple `[r, g, b]` (0–255) **per knob**, up to four knobs. Missing entries repeat the last value. |
+Property inspector on any LumenDeck action, or `%APPDATA%\LumenDeck\config.json`. When **Drive knob LEDs from LumenDeck** is No (default), LumenDeck sends nothing and the knobs stay as the device plugin set them from `config.toml` / `leds.toml`.
 
-v0.12.0 sends LED HID **only** when Static `colors` is set. `brightness = 0` with no Static mode leaves the device's built-in effect running. The off example includes black Static colors so brightness 0 is actually written.
+| PI label | Config key | Default |
+| --- | --- | --- |
+| Drive knob LEDs from LumenDeck | `knobLedEnabled` | `false` (send nothing) |
+| Knob LED off | `knobLedOff` | `false` |
+| Knob 1 color … Knob 4 color | `knobLedColors` | `["","","",""]` |
+| Knob LED brightness (0–100) | `knobLedBrightness` | `100` |
+| Photoshop knob 1–4 color (empty = default) | `knobLedColorsPhotoshop` | empty = use `knobLedColors` |
+| Lightroom knob 1–4 color (empty = default) | `knobLedColorsLightroom` | empty = use `knobLedColors` |
+| Knob LED UDP port (0 = off) | `knobLedPort` | `19845` |
 
-**Changes apply on device reconnect or OpenDeck restart.** The plugin reads `config.toml` once while initializing the deck. Editing the files while OpenDeck is running does not update the knobs until the next connect.
+Saving the PI applies immediately. LumenDeck also re-sends on plugin start and when encoder actions appear (OpenDeck app profile switch). Per-app colors use the actions currently on the deck: Photoshop profile → Photoshop colors; Lightroom profile → Lightroom colors.
 
-**Turning off:** copy `n4-leds/config-rgb-off.toml` over `config.toml`, or copy `n4-leds/leds-off.toml` as `leds.toml`. Reconnect the deck or restart OpenDeck.
+UDP (127.0.0.1 only), one JSON packet:
 
-**Per-knob colors:** copy `n4-leds/config-rgb-color.toml` (brightness 60; red / green / blue / yellow). One color per knob. There is **no** per-segment / fill-by-percentage ring: the exposed protocol is one RGB per knob plus one global brightness.
+```json
+{"v":1,"src":"lumendeck","type":"leds","brightness":60,"colors":[[255,0,0],[0,255,0],[0,0,255],[255,255,0]]}
+{"v":1,"src":"lumendeck","type":"leds","off":true}
+```
 
-**`leds.toml` override:** optional `leds.toml` next to `config.toml` replaces the entire `[leds]` section. Its schema is the LED table **without** the `[leds]` prefix (`brightness` and `[mode.Static]` at the top level). See `n4-leds/leds-off.toml` and `n4-leds/leds-color.toml`. `bgpic` and `vibration` stay in `config.toml`.
+akp05 lumen2 binds `127.0.0.1:19845` (`led_udp_port`, `0` off), clamps brightness 0–100 and four RGB triples 0–255, writes HID under the same lock as images, and reapplies the last requested state after a reconnect. Editing `leds.toml` is also applied live (mtime poll). There is no per-segment / fill-by-percentage ring.
 
-**Installed v0.12.0 has no LED actions.** “Knob LED Color” and “Knob LED Brightness” exist only on newer akp05 main, which is not installed. Those still use the same two HID commands (one color per knob, one global brightness).
+### Device-plugin files (still work without LumenDeck)
 
-**LumenDeck cannot drive the LEDs** without a patch to the device plugin. OpenDeck `sendToPlugin` only goes from a property inspector to its own plugin; device plugins hold the HID handle. LumenDeck has no channel to `SETLB` / `LBLIG`.
+Copy the examples in `n4-leds/` into `%APPDATA%\opendeck-akp05\`. `[leds] brightness` is 0–100. `[leds.mode.Static] colors` is one RGB triple per knob. Optional `leds.toml` replaces the `[leds]` section (no `[leds]` prefix). With no Static colors and LumenDeck unset, no LED HID is sent (same as v0.12.0).
 
-**OpenDeck exit:** when OpenDeck shuts down, akp05 sends the device a disconnect/sleep sequence. Firmware then shows **hardcoded red** on all knobs (documented by the device plugin; the plugin does not write red RGB itself).
+**OpenDeck exit:** firmware then shows **hardcoded red** on all knobs (the plugin does not write red RGB itself).
 
 ## Photoshop COM backend
 
@@ -311,6 +319,8 @@ On Windows the plugin starts `bin/ps-com-helper.ps1` with built-in Windows Power
 | `photoshopBackend` | `com` (default on Windows) or `uxp` | `%APPDATA%\LumenDeck\config.json`, property inspector, or `LUMENDECK_PS_BACKEND` |
 
 If Photoshop is quit, the helper reports `not running` and the plugin shows an alert on the key. When Photoshop starts again, the next poll attaches. The helper is restarted with backoff if it exits.
+
+**Dials during strokes.** Photoshop’s COM thread is busy while a mouse/pen stroke is tracked, so `DoJavaScript` is rejected (`busy`) or delayed. The helper returns `busy` quickly instead of blocking for seconds. Ticks still move the strip immediately (pending value with a `~` suffix). After the stroke ends, one coalesced apply is sent (absolute SET when a timeout had been in flight). Intermediate values are not replayed as a burst. Photoshop itself does not apply COM/UXP brush size/opacity/flow/hardness to the dab already being painted; the new value takes effect on the next stroke. Keyboard `[` / `]` is not simulated.
 
 No Photoshop add-on is installed. The UXP panel remains in the ISO for the optional `uxp` fallback.
 
@@ -328,7 +338,7 @@ Run `app-switching/setup-app-switching.ps1` (Windows PowerShell 5.1, no admin), 
 
 ## Version
 
-Current packaged plugin Version: **1.1.0-b2**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
+Current packaged plugin Version: **1.1.0-b3**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
 
 ## Packaging on this machine
 

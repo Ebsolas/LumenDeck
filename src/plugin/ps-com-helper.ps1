@@ -67,7 +67,10 @@ function Test-ComBusy {
   $hr = 0
   try { $hr = [int]$Err.Exception.HResult } catch {}
   $text = [string]$Err.Exception.Message
-  if ($hr -eq -2147418110 -or $hr -eq -2147418111) { return $true }
+  # RPC_E_CALL_REJECTED, RPC_E_CALL_CANCELED,
+  # RPC_E_SERVERCALL_RETRYLATER, RPC_E_SERVERCALL_REJECTED
+  if ($hr -eq -2147418110 -or $hr -eq -2147418111 -or
+      $hr -eq -2147418102 -or $hr -eq -2147418101) { return $true }
   if ($text -match 'rejected|busy|Call was rejected|RPC') { return $true }
   return $false
 }
@@ -84,8 +87,14 @@ function Invoke-PsJavaScript {
       }
     } catch {
       $n++
-      if ($n -ge 6 -or -not (Test-ComBusy $_)) { throw }
-      Start-Sleep -Milliseconds 200
+      if (Test-ComBusy $_) {
+        if ($n -ge 2) {
+          throw (New-Object System.InvalidOperationException 'busy')
+        }
+        Start-Sleep -Milliseconds 40
+        continue
+      }
+      throw
     }
   }
 }
@@ -169,8 +178,11 @@ while ($true) {
   } catch {
     $err = [string]$_.Exception.Message
     if (-not $err) { $err = 'COM error' }
+    $busy = ($err -eq 'busy') -or (Test-ComBusy $_)
     if ($kind -eq 'cmd') {
-      Write-JsonLine @{ v = 1; type = 'result'; id = $id; ok = $false; error = $err }
+      Write-JsonLine @{ v = 1; type = 'result'; id = $id; ok = $false; error = $(if ($busy) { 'busy' } else { $err }) }
+    } elseif ($busy) {
+      Write-JsonLine @{ v = 1; type = 'status'; id = $id; running = $true }
     } else {
       Write-JsonLine @{ v = 1; type = 'status'; id = $id; running = $false }
     }

@@ -1,9 +1,10 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
 import dgram from "node:dgram";
 import { type OdEvent, OpenDeckClient, parseArgv } from "./opendeck.ts";
 import { BridgeHub } from "./bridge.ts";
-import { PhotoshopComClient } from "./ps-com.ts";
+import { isRetryableComError, PhotoshopComClient } from "./ps-com.ts";
 import * as path from "node:path";
 import {
   loadOrCreateConfig,
@@ -19,6 +20,7 @@ import {
   staticKeyTitle,
 } from "../shared/catalog.ts";
 import {
+  applyDelta,
   formatValue,
   KNOB_PAGES,
   pageIndexWrap,
@@ -29,6 +31,11 @@ import {
 } from "../shared/clamp.ts";
 import type { AppKind } from "../shared/protocol.ts";
 import { BIND_HOST, isLoopbackAddress } from "../shared/netutil.ts";
+import {
+  buildLedDatagram,
+  type KnobLedApp,
+  normalizeLedFields,
+} from "../shared/leds.ts";
 import {
   appearanceFromSettings,
   encoderFeedbackPayload,
@@ -79,8 +86,15 @@ let configFilePath = "";
 let eventChain: Promise<void> = Promise.resolve();
 let swipeSock: dgram.Socket | null = null;
 
-type DialSlot = { pending: number; running: boolean };
+type DialSlot = { pending: number; running: boolean; forceSet: boolean };
 const dialSlots = new Map<string, DialSlot>();
+type PendingDial = { fnId: string; value: number };
+const pendingDials = new Map<string, PendingDial>();
+const BUSY_RETRY_MS = 80;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 type StripFlash = {
   title: string;
@@ -111,6 +125,13 @@ function pushGlobalSettings(): void {
     stripSwipePort: config.stripSwipePort,
     swipeLeftAction: config.swipeLeftAction,
     swipeRightAction: config.swipeRightAction,
+    knobLedEnabled: config.knobLedEnabled,
+    knobLedOff: config.knobLedOff,
+    knobLedBrightness: config.knobLedBrightness,
+    knobLedColors: config.knobLedColors,
+    knobLedColorsPhotoshop: config.knobLedColorsPhotoshop,
+    knobLedColorsLightroom: config.knobLedColorsLightroom,
+    knobLedPort: config.knobLedPort,
     configPath: configFilePath,
   });
 }
@@ -331,6 +352,7 @@ export async function run(
   await bridge.start();
   await startPhotoshopBackend();
   startSwipeListener();
+  sendKnobLeds();
 
   od.onEvent = (ev) => {
     if (ev.event === "dialRotate") {
@@ -352,6 +374,44 @@ function stopSwipeListener(): void {
     // ignore
   }
   swipeSock = null;
+}
+
+function activeDeckApp(): KnobLedApp {
+  let ps = false;
+  let lr = false;
+  for (const inst of instances.values()) {
+    const def = actionByUuid(inst.uuid);
+    if (!def) continue;
+    if (def.app === "photoshop") ps = true;
+    if (def.app === "lightroom-classic") lr = true;
+  }
+  if (ps && !lr) return "photoshop";
+  if (lr && !ps) return "lightroom-classic";
+  return "none";
+}
+
+function sendKnobLeds(): void {
+  const payload = buildLedDatagram(config, activeDeckApp());
+  if (!payload || !config.knobLedPort) return;
+  try {
+    const sock = dgram.createSocket("udp4");
+    sock.send(payload, config.knobLedPort, BIND_HOST, () => {
+      try {
+        sock.close();
+      } catch {
+        // ignore
+      }
+    });
+    sock.on("error", () => {
+      try {
+        sock.close();
+      } catch {
+        // ignore
+      }
+    });
+  } catch {
+    // ignore
+  }
 }
 
 function startSwipeListener(): void {
@@ -396,6 +456,7 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       const inst = instances.get(context)!;
       applyEncoderLayout(inst);
       refreshInstance(inst);
+      if (inst.controller === "Encoder") sendKnobLeds();
       break;
     }
     case "willDisappear":
@@ -458,6 +519,10 @@ async function handleEvent(ev: OdEvent): Promise<void> {
           s.swipeRightAction,
           config.swipeRightAction,
         ),
+        ...normalizeLedFields({
+          ...config,
+          ...s,
+        }),
       });
       const backendChanged = next.photoshopBackend !== config.photoshopBackend;
       const portsChanged = next.photoshopPort !== config.photoshopPort ||
@@ -473,7 +538,18 @@ async function handleEvent(ev: OdEvent): Promise<void> {
         next.swipeLeftAction !== config.swipeLeftAction ||
         next.swipeRightAction !== config.swipeRightAction ||
         swipePortChanged;
-      if (!portsChanged && !stripChanged && !backendChanged) break;
+      const ledChanged = next.knobLedEnabled !== config.knobLedEnabled ||
+        next.knobLedOff !== config.knobLedOff ||
+        next.knobLedBrightness !== config.knobLedBrightness ||
+        next.knobLedPort !== config.knobLedPort ||
+        next.knobLedColors.join() !== config.knobLedColors.join() ||
+        next.knobLedColorsPhotoshop.join() !==
+          config.knobLedColorsPhotoshop.join() ||
+        next.knobLedColorsLightroom.join() !==
+          config.knobLedColorsLightroom.join();
+      if (!portsChanged && !stripChanged && !backendChanged && !ledChanged) {
+        break;
+      }
       config = next;
       saveConfig(config, path.dirname(configFilePath));
       try {
@@ -503,6 +579,7 @@ async function handleEvent(ev: OdEvent): Promise<void> {
       if (swipePortChanged) startSwipeListener();
       pushGlobalSettings();
       if (stripChanged) applyEncoderLayouts();
+      if (ledChanged) sendKnobLeds();
       break;
     }
     case "keyDown":
@@ -591,35 +668,117 @@ function currentPageLabel(): string {
   return KNOB_PAGES[page]?.label ?? "Page";
 }
 
+function previewDial(context: string, ticks: number): void {
+  const inst = instances.get(context);
+  if (!inst) return;
+  const fn = pickerFn(activeFnId(inst));
+  if (!fn) return;
+  const prev = pendingDials.get(context);
+  const base = prev && prev.fnId === fn.id ? prev.value : currentFnValue(fn);
+  const next = applyDelta(fn.spec, base, ticks);
+  pendingDials.set(context, { fnId: fn.id, value: next });
+  refreshInstance(inst);
+}
+
+function clearDialPreview(context: string): void {
+  if (!pendingDials.delete(context)) return;
+  const inst = instances.get(context);
+  if (inst) refreshInstance(inst);
+}
+
 async function enqueueDial(context: string, ticks: number): Promise<void> {
   if (!Number.isFinite(ticks)) return;
   const inst = instances.get(context);
   if (inst && inst.controller === "Encoder") {
     const outcome = applyPickerEvent({ type: "turn", context, ticks });
     if (outcome !== "adjust") return;
+    previewDial(context, ticks);
   }
+  await runDialSlot(context, ticks);
+}
+
+async function runDialSlot(context: string, ticks: number): Promise<void> {
   let slot = dialSlots.get(context);
   if (!slot) {
-    slot = { pending: 0, running: false };
+    slot = { pending: 0, running: false, forceSet: false };
     dialSlots.set(context, slot);
   }
   slot.pending += ticks;
   if (slot.running) return;
   slot.running = true;
   try {
-    while (slot.pending !== 0) {
+    while (slot.pending !== 0 || slot.forceSet) {
+      if (slot.forceSet) {
+        slot.forceSet = false;
+        slot.pending = 0;
+        const cur = instances.get(context);
+        const preview = pendingDials.get(context);
+        if (cur && preview) {
+          try {
+            await fireFnSet(cur, preview.value);
+          } catch (err) {
+            if (await handleDialFailure(context, slot, err, 0)) continue;
+            break;
+          }
+        }
+        continue;
+      }
       const delta = slot.pending;
       slot.pending = 0;
-      await fire(context, delta);
+      try {
+        await fire(context, delta);
+      } catch (err) {
+        if (await handleDialFailure(context, slot, err, delta)) continue;
+        break;
+      }
     }
   } finally {
     slot.running = false;
     if (slot.pending !== 0) {
       const leftover = slot.pending;
       slot.pending = 0;
-      await enqueueDial(context, leftover);
+      await runDialSlot(context, leftover);
+    } else {
+      clearDialPreview(context);
     }
   }
+}
+
+async function handleDialFailure(
+  context: string,
+  slot: DialSlot,
+  err: unknown,
+  failedDelta: number,
+): Promise<boolean> {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg === "busy") {
+    if (failedDelta !== 0) slot.pending += failedDelta;
+    else slot.forceSet = true;
+    await sleep(BUSY_RETRY_MS);
+    return true;
+  }
+  if (msg === "command timeout") {
+    const cur = instances.get(context);
+    const preview = pendingDials.get(context);
+    const fn = cur ? pickerFn(activeFnId(cur)) : undefined;
+    if (preview && fn?.setCmd) {
+      slot.forceSet = true;
+    } else if (failedDelta !== 0) {
+      slot.pending += failedDelta;
+    }
+    await sleep(BUSY_RETRY_MS);
+    return true;
+  }
+  if (
+    msg === "not running" ||
+    msg.includes("helper stopped") ||
+    msg.includes("helper exited")
+  ) {
+    clearDialPreview(context);
+    return false;
+  }
+  alertKeyFailure(context);
+  return false;
 }
 
 function statusFlashValue(
@@ -905,7 +1064,8 @@ async function fire(context: string, ticks: number | undefined): Promise<void> {
     const params = paramsForAction(def, inst.settings, ticks);
     const data = await sendAppCommand(def.app, def.cmd, params);
     applyState(def.app, data);
-  } catch {
+  } catch (err) {
+    if (isRetryableComError(err)) throw err;
     alertKeyFailure(context);
   }
 }
@@ -944,7 +1104,16 @@ async function startPhotoshopBackend(): Promise<void> {
     psCom = null;
   }
   if (config.photoshopBackend !== "com") return;
+  const fakeHelper = process.env.LUMENDECK_PS_FAKE_HELPER;
   psCom = new PhotoshopComClient({
+    ...(fakeHelper
+      ? {
+        spawn: () =>
+          spawn("deno", ["run", "-A", fakeHelper], {
+            stdio: ["pipe", "pipe", "pipe"],
+          }),
+      }
+      : {}),
     handlers: {
       onState: (data) => {
         psState = { ...psState, ...data };
@@ -1042,10 +1211,14 @@ function feedbackFor(
   if (inst && inst.controller === "Encoder") {
     const fn = pickerFn(activeFnId(inst));
     if (fn) {
-      const raw = currentFnValue(fn);
+      const pending = pendingDials.get(inst.context);
+      const raw = pending && pending.fnId === fn.id
+        ? pending.value
+        : currentFnValue(fn);
+      const shown = formatValue(fn.spec, raw);
       return {
         title: fn.label,
-        value: formatValue(fn.spec, raw),
+        value: pending && pending.fnId === fn.id ? `${shown}~` : shown,
         percent: percentOf(fn.spec, raw),
         icon: fn.icon,
       };

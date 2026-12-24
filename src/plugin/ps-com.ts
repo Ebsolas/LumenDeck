@@ -15,10 +15,25 @@ export type PhotoshopComHandlers = {
 };
 
 const NOT_RUNNING = "not running";
+export const BUSY_ERROR = "busy";
+export const TIMEOUT_ERROR = "command timeout";
 const DEFAULT_CMD_TIMEOUT_MS = 8000;
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_IDLE_POLL_MS = 4000;
 const MAX_BACKOFF_MS = 5000;
+const HANG_GRACE_MS = 2000;
+
+export function isBusyError(err: unknown): boolean {
+  return err instanceof Error && err.message === BUSY_ERROR;
+}
+
+export function isTimeoutError(err: unknown): boolean {
+  return err instanceof Error && err.message === TIMEOUT_ERROR;
+}
+
+export function isRetryableComError(err: unknown): boolean {
+  return isBusyError(err) || isTimeoutError(err);
+}
 
 export function helperScriptPath(): string {
   const env = process.env.LUMENDECK_PS_HELPER;
@@ -112,6 +127,9 @@ export class PhotoshopComClient {
   #chain: Promise<void> = Promise.resolve();
   #linuxDisabled = false;
   #userCmds = 0;
+  #helperBusy = false;
+  #helperWaiters: Array<() => void> = [];
+  #hangTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     opts: {
@@ -154,6 +172,7 @@ export class PhotoshopComClient {
       clearTimeout(this.#pollTimer);
       this.#pollTimer = null;
     }
+    this.#clearHangKill();
     this.#failAll(new Error("photoshop COM helper stopped"));
     this.#killChild();
     return Promise.resolve();
@@ -276,11 +295,51 @@ export class PhotoshopComClient {
   }
 
   #failAll(err: Error): void {
+    this.#clearHangKill();
     for (const p of this.#pending.values()) {
       clearTimeout(p.timer);
       p.reject(err);
     }
     this.#pending.clear();
+  }
+
+  #acquireHelper(): Promise<() => void> {
+    return new Promise((resolve) => {
+      const grant = () => {
+        this.#helperBusy = true;
+        let released = false;
+        resolve(() => {
+          if (released) return;
+          released = true;
+          this.#helperBusy = false;
+          const next = this.#helperWaiters.shift();
+          if (next) next();
+        });
+      };
+      if (!this.#helperBusy) grant();
+      else this.#helperWaiters.push(grant);
+    });
+  }
+
+  #clearHangKill(): void {
+    if (this.#hangTimer) {
+      clearTimeout(this.#hangTimer);
+      this.#hangTimer = null;
+    }
+  }
+
+  #armHangKill(id: string): void {
+    this.#clearHangKill();
+    this.#hangTimer = setTimeout(() => {
+      this.#hangTimer = null;
+      if (!this.#pending.has(id)) return;
+      this.#handlers.onLog?.(
+        "COM helper hung after timeout; restarting helper",
+      );
+      this.#killChild();
+      if (!this.#closed) this.#launch();
+      this.#failAll(new Error(TIMEOUT_ERROR));
+    }, HANG_GRACE_MS);
   }
 
   #armPoll(): void {
@@ -327,23 +386,63 @@ export class PhotoshopComClient {
     });
   }
 
-  #request(
+  async #request(
     extra: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
+    const release = await this.#acquireHelper();
     const id = String(this.#id++);
     const msg = { ...extra, v: 1, id };
-    return new Promise((resolve, reject) => {
-      if (!this.#child || !this.#child.stdin) {
-        reject(new Error(NOT_RUNNING));
-        return;
+    let callerSettled = false;
+    const settle = (
+      ok: boolean,
+      value: Record<string, unknown> | Error,
+      resolve: (v: Record<string, unknown>) => void,
+      reject: (e: Error) => void,
+    ) => {
+      if (callerSettled) return;
+      callerSettled = true;
+      if (ok) resolve(value as Record<string, unknown>);
+      else reject(value instanceof Error ? value : new Error(String(value)));
+    };
+    try {
+      return await new Promise<Record<string, unknown>>((resolve, reject) => {
+        if (!this.#child || !this.#child.stdin) {
+          release();
+          reject(new Error(NOT_RUNNING));
+          return;
+        }
+        const timer = setTimeout(() => {
+          settle(false, new Error(TIMEOUT_ERROR), resolve, reject);
+          this.#armHangKill(id);
+        }, this.#timeoutMs);
+        this.#pending.set(id, {
+          resolve: (v) => {
+            clearTimeout(timer);
+            this.#clearHangKill();
+            this.#pending.delete(id);
+            release();
+            settle(true, v, resolve, reject);
+          },
+          reject: (e) => {
+            clearTimeout(timer);
+            this.#clearHangKill();
+            this.#pending.delete(id);
+            release();
+            settle(false, e, resolve, reject);
+          },
+          timer,
+        });
+        this.#write(msg);
+      });
+    } catch (err) {
+      if (!isTimeoutError(err)) {
+        if (this.#pending.get(id)) {
+          this.#pending.delete(id);
+          release();
+        }
       }
-      const timer = setTimeout(() => {
-        this.#pending.delete(id);
-        reject(new Error("command timeout"));
-      }, this.#timeoutMs);
-      this.#pending.set(id, { resolve, reject, timer });
-      this.#write(msg);
-    });
+      throw err;
+    }
   }
 
   #write(msg: Record<string, unknown>): void {
