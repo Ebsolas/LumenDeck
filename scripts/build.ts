@@ -243,21 +243,40 @@ function main(): void {
     if (hdr !== "MZ") throw new Error("simulator exe is not a Windows PE");
   }
 
-  const stockAkp = process.env.LUMENDECK_STOCK_AKP05_ZIP ||
-    "<local-path>";
-  const patchedAkp = process.env.LUMENDECK_PATCHED_AKP05_ZIP ||
-    "<local-path>/dist-lumen/opendeck-akp05-lumen2.plugin.zip";
-  if (!fs.existsSync(stockAkp)) {
-    throw new Error(`missing stock akp05 zip: ${stockAkp}`);
+  // Device plugin zips are optional inputs. Set LUMENDECK_STOCK_AKP05_ZIP and
+  // LUMENDECK_PATCHED_AKP05_ZIP, or put them at the repo-relative defaults below.
+  // A zip that is not found is skipped with a warning.
+  const deviceZips: Array<[string, string, string]> = [
+    [
+      "LUMENDECK_STOCK_AKP05_ZIP",
+      path.join(ROOT, "reference", "opendeck-akp05.plugin.zip"),
+      "opendeck-akp05.plugin.zip",
+    ],
+    [
+      "LUMENDECK_PATCHED_AKP05_ZIP",
+      path.join(
+        ROOT,
+        "device-plugin",
+        "opendeck-akp05-lumen",
+        "dist-lumen",
+        "opendeck-akp05-lumen2.plugin.zip",
+      ),
+      "opendeck-akp05-lumen2.plugin.zip",
+    ],
+  ];
+  for (const [envName, fallback, outName] of deviceZips) {
+    const fromEnv = process.env[envName];
+    const src = fromEnv || fallback;
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, path.join(DIST, outName));
+    } else if (fromEnv) {
+      throw new Error(`${envName} points to a missing file: ${fromEnv}`);
+    } else {
+      process.stderr.write(
+        `warning: ${outName} not included; set ${envName} to its path\n`,
+      );
+    }
   }
-  if (!fs.existsSync(patchedAkp)) {
-    throw new Error(`missing patched akp05 zip: ${patchedAkp}`);
-  }
-  fs.copyFileSync(stockAkp, path.join(DIST, "opendeck-akp05.plugin.zip"));
-  fs.copyFileSync(
-    patchedAkp,
-    path.join(DIST, "opendeck-akp05-lumen2.plugin.zip"),
-  );
 
   const sums: string[] = [];
   function walk(dir: string): void {
@@ -274,9 +293,7 @@ function main(): void {
   sums.sort();
   fs.writeFileSync(path.join(DIST, "SHA256SUMS"), sums.join("\n") + "\n");
 
-  const destEnv = process.env.LUMENDECK_ARTIFACT_DIR;
-  const legacyDest = "<local-path>";
-  const destRoot = destEnv || (fs.existsSync(legacyDest) ? legacyDest : "");
+  const destRoot = process.env.LUMENDECK_ARTIFACT_DIR || "";
   if (!destRoot) {
     process.stdout.write(
       `build complete: ${DIST} version ${pluginVersion} (no ISO: set LUMENDECK_ARTIFACT_DIR to also write deck-adobe.iso)\n`,

@@ -15,3 +15,8 @@ config.json
 *.ccx
 *.exe
 target/
+
+# Internal working notes (never commit)
+BRIEF*.md
+REPORT.md
+STRIP-RESEARCH.md

@@ -41,7 +41,6 @@ LumenDeck is an [OpenDeck](https://github.com/nekename/OpenDeck) plugin that let
 | `tests/` | Deno, Lua and PowerShell tests |
 | `device-plugin/opendeck-akp05-lumen/` | Experimental GPL-3.0 fork of the OpenDeck AKP05 device plugin (separate program) |
 | `verify.sh` | Format check, lint, type check, and all tests |
-| `REPORT.md`, `BRIEF*.md` | Development notes from building the project |
 
 ## Building
 
@@ -56,13 +55,13 @@ cd LumenDeck
 deno run -A scripts/build.ts
 ```
 
-`scripts/build.ts` writes `dist/` and needs two device plugin zips to include: the stock `opendeck-akp05.plugin.zip` and the patched `opendeck-akp05-lumen2.plugin.zip`. Point it at them with environment variables:
+`scripts/build.ts` writes `dist/`. The two device plugin zips it bundles, the stock `opendeck-akp05.plugin.zip` and the patched `opendeck-akp05-lumen2.plugin.zip`, are optional inputs. Point it at them with environment variables, or leave them at the repo-relative defaults. A zip that is not found is skipped with a warning:
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
-| `LUMENDECK_STOCK_AKP05_ZIP` | Stock AKP05 device plugin zip | the original author's local path |
-| `LUMENDECK_PATCHED_AKP05_ZIP` | Patched lumen2 device plugin zip, built from `device-plugin/opendeck-akp05-lumen/` | the original author's local path |
-| `LUMENDECK_ARTIFACT_DIR` | Extra output folder that receives a copy of `dist/` and `deck-adobe.iso` (needs `xorriso`) | the original author's local path, if it exists; otherwise no ISO is built |
+| `LUMENDECK_STOCK_AKP05_ZIP` | Stock AKP05 device plugin zip | `reference/opendeck-akp05.plugin.zip` |
+| `LUMENDECK_PATCHED_AKP05_ZIP` | Patched lumen2 device plugin zip, built from `device-plugin/opendeck-akp05-lumen/` | `device-plugin/opendeck-akp05-lumen/dist-lumen/opendeck-akp05-lumen2.plugin.zip` |
+| `LUMENDECK_ARTIFACT_DIR` | Extra output folder that receives a copy of `dist/` and `deck-adobe.iso` (needs `xorriso`) | unset, so no ISO is built |
 
 If the ISO step is skipped, `dist/` still contains everything needed to install.
 
