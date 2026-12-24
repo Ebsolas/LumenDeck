@@ -93,6 +93,46 @@ Deno.test("per-app LED colors override defaults", () => {
   assertEquals(lr?.colors[0], [17, 17, 17]);
 });
 
+Deno.test("PI uses color pickers, clear buttons, and a brightness slider", () => {
+  const html = fs.readFileSync(
+    path.join(import.meta.dirname ?? ".", "..", "src/plugin/pi/index.html"),
+    "utf8",
+  );
+  const colorIds = [
+    "knobLedColor0",
+    "knobLedColor1",
+    "knobLedColor2",
+    "knobLedColor3",
+    "knobLedPs0",
+    "knobLedPs1",
+    "knobLedPs2",
+    "knobLedPs3",
+    "knobLedLr0",
+    "knobLedLr1",
+    "knobLedLr2",
+    "knobLedLr3",
+  ];
+  for (const id of colorIds) {
+    assertEquals(
+      html.includes(`id="${id}" type="color"`),
+      true,
+      `${id} should be type=color`,
+    );
+    assertEquals(
+      html.includes(`data-clear="${id}"`),
+      true,
+      `${id} should have a Clear control`,
+    );
+  }
+  assertEquals(
+    html.includes(
+      'id="knobLedBrightness" type="range" min="0" max="100"',
+    ),
+    true,
+  );
+  assertEquals(html.includes("empty = default"), true);
+});
+
 Deno.test("old config.json has LED defaults and sends nothing", () => {
   const cfg = normalizeConfig({
     token: "a".repeat(32),

@@ -289,9 +289,11 @@ Property inspector on any LumenDeck action, or `%APPDATA%\LumenDeck\config.json`
 | Knob LED off | `knobLedOff` | `false` |
 | Knob 1 color … Knob 4 color | `knobLedColors` | `["","","",""]` |
 | Knob LED brightness (0–100) | `knobLedBrightness` | `100` |
-| Photoshop knob 1–4 color (empty = default) | `knobLedColorsPhotoshop` | empty = use `knobLedColors` |
-| Lightroom knob 1–4 color (empty = default) | `knobLedColorsLightroom` | empty = use `knobLedColors` |
+| Photoshop knob 1 color (empty = default) … Photoshop knob 4 color (empty = default) | `knobLedColorsPhotoshop` | empty = use `knobLedColors` |
+| Lightroom knob 1 color (empty = default) … Lightroom knob 4 color (empty = default) | `knobLedColorsLightroom` | empty = use `knobLedColors` |
 | Knob LED UDP port (0 = off) | `knobLedPort` | `19845` |
+
+The twelve color fields are color pickers. Each has a Clear button that stores `""` (per-app fields fall back to the default knob colors). Empty fields show **default** instead of a real color, because a native color input cannot be blank. Untouched values keep the hex string already in config. Brightness is a 0–100 slider with the number beside it.
 
 Saving the PI applies immediately. LumenDeck also re-sends on plugin start and when encoder actions appear (OpenDeck app profile switch). Per-app colors use the actions currently on the deck: Photoshop profile → Photoshop colors; Lightroom profile → Lightroom colors.
 
@@ -320,7 +322,7 @@ On Windows the plugin starts `bin/ps-com-helper.ps1` with built-in Windows Power
 
 If Photoshop is quit, the helper reports `not running` and the plugin shows an alert on the key. When Photoshop starts again, the next poll attaches. The helper is restarted with backoff if it exits.
 
-**Dials during strokes.** Photoshop’s COM thread is busy while a mouse/pen stroke is tracked, so `DoJavaScript` is rejected (`busy`) or delayed. The helper returns `busy` quickly instead of blocking for seconds. Ticks still move the strip immediately (pending value with a `~` suffix). After the stroke ends, one coalesced apply is sent (absolute SET when a timeout had been in flight). Intermediate values are not replayed as a burst. Photoshop itself does not apply COM/UXP brush size/opacity/flow/hardness to the dab already being painted; the new value takes effect on the next stroke. Keyboard `[` / `]` is not simulated.
+**Dials during strokes.** Photoshop’s COM thread is busy while a mouse/pen stroke is tracked, so `DoJavaScript` is rejected (`busy`) or delayed. The helper returns `busy` quickly instead of blocking for seconds. Ticks still move the strip immediately. A `~` suffix appears only when a Photoshop command has been pending longer than about 150 ms (Photoshop is actually busy). Quick turns never show `~`, and Lightroom never does. After the stroke ends, one coalesced apply is sent (absolute SET when a timeout had been in flight) and `~` clears. Intermediate values are not replayed as a burst. Photoshop itself does not apply COM/UXP brush size/opacity/flow/hardness to the dab already being painted; the new value takes effect on the next stroke. Keyboard `[` / `]` is not simulated.
 
 No Photoshop add-on is installed. The UXP panel remains in the ISO for the optional `uxp` fallback.
 
@@ -338,7 +340,7 @@ Run `app-switching/setup-app-switching.ps1` (Windows PowerShell 5.1, no admin), 
 
 ## Version
 
-Current packaged plugin Version: **1.1.0-b3**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
+Current packaged plugin Version: **1.1.0-b4**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
 
 ## Packaging on this machine
 

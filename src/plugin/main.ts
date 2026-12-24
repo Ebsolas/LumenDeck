@@ -88,9 +88,17 @@ let swipeSock: dgram.Socket | null = null;
 
 type DialSlot = { pending: number; running: boolean; forceSet: boolean };
 const dialSlots = new Map<string, DialSlot>();
-type PendingDial = { fnId: string; value: number };
+type PendingDial = {
+  fnId: string;
+  value: number;
+  app: AppKind;
+  startedAt: number;
+  markTimer: ReturnType<typeof setTimeout> | null;
+};
 const pendingDials = new Map<string, PendingDial>();
 const BUSY_RETRY_MS = 80;
+/** Show ~ on the strip only after a Photoshop command has been pending this long. */
+const PENDING_BUSY_MARK_MS = 150;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -674,13 +682,34 @@ function previewDial(context: string, ticks: number): void {
   const fn = pickerFn(activeFnId(inst));
   if (!fn) return;
   const prev = pendingDials.get(context);
-  const base = prev && prev.fnId === fn.id ? prev.value : currentFnValue(fn);
+  const same = Boolean(prev && prev.fnId === fn.id);
+  const base = same && prev ? prev.value : currentFnValue(fn);
   const next = applyDelta(fn.spec, base, ticks);
-  pendingDials.set(context, { fnId: fn.id, value: next });
+  const startedAt = same && prev ? prev.startedAt : Date.now();
+  const pending: PendingDial = {
+    fnId: fn.id,
+    value: next,
+    app: fn.app,
+    startedAt,
+    markTimer: same && prev ? prev.markTimer : null,
+  };
+  pendingDials.set(context, pending);
+  if (fn.app === "photoshop" && pending.markTimer === null) {
+    const wait = Math.max(0, PENDING_BUSY_MARK_MS - (Date.now() - startedAt));
+    pending.markTimer = setTimeout(() => {
+      const cur = pendingDials.get(context);
+      if (!cur || cur.fnId !== fn.id) return;
+      cur.markTimer = null;
+      const live = instances.get(context);
+      if (live) refreshInstance(live);
+    }, wait);
+  }
   refreshInstance(inst);
 }
 
 function clearDialPreview(context: string): void {
+  const prev = pendingDials.get(context);
+  if (prev?.markTimer) clearTimeout(prev.markTimer);
   if (!pendingDials.delete(context)) return;
   const inst = instances.get(context);
   if (inst) refreshInstance(inst);
@@ -1216,9 +1245,13 @@ function feedbackFor(
         ? pending.value
         : currentFnValue(fn);
       const shown = formatValue(fn.spec, raw);
+      const busyMark = pending &&
+        pending.fnId === fn.id &&
+        pending.app === "photoshop" &&
+        Date.now() - pending.startedAt >= PENDING_BUSY_MARK_MS;
       return {
         title: fn.label,
-        value: pending && pending.fnId === fn.id ? `${shown}~` : shown,
+        value: busyMark ? `${shown}~` : shown,
         percent: percentOf(fn.spec, raw),
         icon: fn.icon,
       };

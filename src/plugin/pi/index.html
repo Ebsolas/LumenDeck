@@ -34,6 +34,51 @@
         font-size: 11px;
         margin-top: 8px;
       }
+      .color-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .color-row input[type="color"] {
+        width: 36px;
+        height: 28px;
+        padding: 0;
+        flex: 0 0 auto;
+      }
+      .color-row.empty input[type="color"] {
+        opacity: 0.35;
+      }
+      .color-row .swatch-state {
+        flex: 1;
+        color: #888;
+        font-size: 11px;
+      }
+      .color-row:not(.empty) .swatch-state {
+        color: #ccc;
+      }
+      .color-row button {
+        flex: 0 0 auto;
+        background: #111;
+        color: #eee;
+        border: 1px solid #444;
+        padding: 4px 8px;
+        cursor: pointer;
+      }
+      .bright-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .bright-row input[type="range"] {
+        flex: 1;
+        width: auto;
+        padding: 0;
+      }
+      .bright-row .bright-val {
+        min-width: 2.2em;
+        text-align: right;
+        color: #eee;
+      }
     </style>
   </head>
   <body>
@@ -157,31 +202,82 @@
         <option value="true">Off</option>
       </select>
       <label>Knob 1 color</label>
-      <input id="knobLedColor0" placeholder="#ff0000" />
+      <div class="color-row empty">
+        <input id="knobLedColor0" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedColor0State">default</span>
+        <button type="button" data-clear="knobLedColor0">Clear</button>
+      </div>
       <label>Knob 2 color</label>
-      <input id="knobLedColor1" placeholder="#00ff00" />
+      <div class="color-row empty">
+        <input id="knobLedColor1" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedColor1State">default</span>
+        <button type="button" data-clear="knobLedColor1">Clear</button>
+      </div>
       <label>Knob 3 color</label>
-      <input id="knobLedColor2" placeholder="#0000ff" />
+      <div class="color-row empty">
+        <input id="knobLedColor2" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedColor2State">default</span>
+        <button type="button" data-clear="knobLedColor2">Clear</button>
+      </div>
       <label>Knob 4 color</label>
-      <input id="knobLedColor3" placeholder="#ffff00" />
+      <div class="color-row empty">
+        <input id="knobLedColor3" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedColor3State">default</span>
+        <button type="button" data-clear="knobLedColor3">Clear</button>
+      </div>
       <label>Knob LED brightness (0–100)</label>
-      <input id="knobLedBrightness" type="number" min="0" max="100" />
+      <div class="bright-row">
+        <input id="knobLedBrightness" type="range" min="0" max="100" value="100" />
+        <span class="bright-val" id="knobLedBrightnessVal">100</span>
+      </div>
       <label>Photoshop knob 1 color (empty = default)</label>
-      <input id="knobLedPs0" placeholder="#ff0000" />
+      <div class="color-row empty">
+        <input id="knobLedPs0" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedPs0State">default</span>
+        <button type="button" data-clear="knobLedPs0">Clear</button>
+      </div>
       <label>Photoshop knob 2 color (empty = default)</label>
-      <input id="knobLedPs1" placeholder="#00ff00" />
+      <div class="color-row empty">
+        <input id="knobLedPs1" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedPs1State">default</span>
+        <button type="button" data-clear="knobLedPs1">Clear</button>
+      </div>
       <label>Photoshop knob 3 color (empty = default)</label>
-      <input id="knobLedPs2" placeholder="#0000ff" />
+      <div class="color-row empty">
+        <input id="knobLedPs2" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedPs2State">default</span>
+        <button type="button" data-clear="knobLedPs2">Clear</button>
+      </div>
       <label>Photoshop knob 4 color (empty = default)</label>
-      <input id="knobLedPs3" placeholder="#ffff00" />
+      <div class="color-row empty">
+        <input id="knobLedPs3" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedPs3State">default</span>
+        <button type="button" data-clear="knobLedPs3">Clear</button>
+      </div>
       <label>Lightroom knob 1 color (empty = default)</label>
-      <input id="knobLedLr0" placeholder="#ff0000" />
+      <div class="color-row empty">
+        <input id="knobLedLr0" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedLr0State">default</span>
+        <button type="button" data-clear="knobLedLr0">Clear</button>
+      </div>
       <label>Lightroom knob 2 color (empty = default)</label>
-      <input id="knobLedLr1" placeholder="#00ff00" />
+      <div class="color-row empty">
+        <input id="knobLedLr1" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedLr1State">default</span>
+        <button type="button" data-clear="knobLedLr1">Clear</button>
+      </div>
       <label>Lightroom knob 3 color (empty = default)</label>
-      <input id="knobLedLr2" placeholder="#0000ff" />
+      <div class="color-row empty">
+        <input id="knobLedLr2" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedLr2State">default</span>
+        <button type="button" data-clear="knobLedLr2">Clear</button>
+      </div>
       <label>Lightroom knob 4 color (empty = default)</label>
-      <input id="knobLedLr3" placeholder="#ffff00" />
+      <div class="color-row empty">
+        <input id="knobLedLr3" type="color" value="#000000" />
+        <span class="swatch-state" id="knobLedLr3State">default</span>
+        <button type="button" data-clear="knobLedLr3">Clear</button>
+      </div>
       <label>Knob LED UDP port (0 = off)</label>
       <input id="knobLedPort" type="number" />
       <p class="hint">Config file: <code id="configPath"></code></p>
@@ -212,6 +308,34 @@
     </div>
     <script>
       let ws, context, uuid;
+      const LED_COLOR_IDS = [
+        "knobLedColor0", "knobLedColor1", "knobLedColor2", "knobLedColor3",
+        "knobLedPs0", "knobLedPs1", "knobLedPs2", "knobLedPs3",
+        "knobLedLr0", "knobLedLr1", "knobLedLr2", "knobLedLr3",
+      ];
+      const ledStored = {};
+      LED_COLOR_IDS.forEach(function (k) { ledStored[k] = ""; });
+      function hexForPicker(raw) {
+        var s = String(raw || "").trim();
+        if (!s) return "#000000";
+        if (s.charAt(0) !== "#") s = "#" + s;
+        if (/^#[0-9a-fA-F]{6}$/.test(s)) return s;
+        if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+          return "#" + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2) +
+            s.charAt(3) + s.charAt(3);
+        }
+        return "#000000";
+      }
+      function setLedColor(id, hex) {
+        var raw = String(hex || "").trim();
+        ledStored[id] = raw;
+        var el = document.getElementById(id);
+        var row = el.parentElement;
+        var state = document.getElementById(id + "State");
+        el.value = hexForPicker(raw);
+        row.classList.toggle("empty", !raw);
+        state.textContent = raw ? raw : "default";
+      }
       function connectElgatoStreamDeckSocket(port, id, registerEvent, info, actionInfo) {
         context = JSON.parse(actionInfo).context;
         const parsed = JSON.parse(actionInfo);
@@ -266,11 +390,15 @@
         }
         function colorRow(prefix) {
           return [
-            document.getElementById(prefix + "0").value,
-            document.getElementById(prefix + "1").value,
-            document.getElementById(prefix + "2").value,
-            document.getElementById(prefix + "3").value,
+            ledStored[prefix + "0"] || "",
+            ledStored[prefix + "1"] || "",
+            ledStored[prefix + "2"] || "",
+            ledStored[prefix + "3"] || "",
           ];
+        }
+        function syncBrightnessLabel() {
+          document.getElementById("knobLedBrightnessVal").textContent =
+            document.getElementById("knobLedBrightness").value;
         }
         function saveGlobal() {
           ws.send(
@@ -306,11 +434,35 @@
           document.getElementById(k).oninput = saveLocal;
           document.getElementById(k).onchange = saveLocal;
         });
-        ["photoshopBackend", "photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort", "knobLedEnabled", "knobLedOff", "knobLedBrightness", "knobLedPort"].forEach(function (k) {
+        ["photoshopBackend", "photoshopPort", "lightroomPort", "lightroomListenPort", "stripLayout", "swipeLeftAction", "swipeRightAction", "stripSwipePort", "knobLedEnabled", "knobLedOff", "knobLedPort"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
         });
-        ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage", "knobLedColor0", "knobLedColor1", "knobLedColor2", "knobLedColor3", "knobLedPs0", "knobLedPs1", "knobLedPs2", "knobLedPs3", "knobLedLr0", "knobLedLr1", "knobLedLr2", "knobLedLr3"].forEach(function (k) {
+        ["stripTextColor", "stripBarFillColor", "stripBarBackgroundColor", "stripBackgroundColor", "stripBackgroundImage"].forEach(function (k) {
           document.getElementById(k).onchange = saveGlobal;
+        });
+        document.getElementById("knobLedBrightness").oninput = function () {
+          syncBrightnessLabel();
+          saveGlobal();
+        };
+        document.getElementById("knobLedBrightness").onchange = function () {
+          syncBrightnessLabel();
+          saveGlobal();
+        };
+        LED_COLOR_IDS.forEach(function (k) {
+          document.getElementById(k).oninput = function () {
+            setLedColor(k, document.getElementById(k).value);
+            saveGlobal();
+          };
+          document.getElementById(k).onchange = function () {
+            setLedColor(k, document.getElementById(k).value);
+            saveGlobal();
+          };
+        });
+        document.querySelectorAll("[data-clear]").forEach(function (btn) {
+          btn.onclick = function () {
+            setLedColor(btn.getAttribute("data-clear"), "");
+            saveGlobal();
+          };
         });
         ws.onmessage = function (ev) {
           const data = JSON.parse(ev.data);
@@ -333,13 +485,14 @@
             document.getElementById("knobLedEnabled").value = s.knobLedEnabled ? "true" : "false";
             document.getElementById("knobLedOff").value = s.knobLedOff ? "true" : "false";
             document.getElementById("knobLedBrightness").value = s.knobLedBrightness === 0 ? 0 : (s.knobLedBrightness || 100);
+            syncBrightnessLabel();
             const cols = s.knobLedColors || ["", "", "", ""];
             const ps = s.knobLedColorsPhotoshop || ["", "", "", ""];
             const lr = s.knobLedColorsLightroom || ["", "", "", ""];
             for (let i = 0; i < 4; i++) {
-              document.getElementById("knobLedColor" + i).value = cols[i] || "";
-              document.getElementById("knobLedPs" + i).value = ps[i] || "";
-              document.getElementById("knobLedLr" + i).value = lr[i] || "";
+              setLedColor("knobLedColor" + i, cols[i] || "");
+              setLedColor("knobLedPs" + i, ps[i] || "");
+              setLedColor("knobLedLr" + i, lr[i] || "");
             }
             document.getElementById("knobLedPort").value = s.knobLedPort === 0 ? 0 : (s.knobLedPort || 19845);
             document.getElementById("configPath").textContent = s.configPath || "%APPDATA%\\LumenDeck\\config.json";
