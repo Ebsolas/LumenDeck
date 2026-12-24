@@ -1,0 +1,15 @@
+{
+  "Name": "Ajazz AKP05 / Mirabox N4",
+  "Description": "Device support plugin for Ajazz AKP05 (+variants). LumenDeck build 0.12.0-lumen2: strip taps as touchscreenPress, swipe UDP, live knob LED UDP.",
+  "Author": "ambiso",
+  "Version": "0.12.0-lumen2",
+  "PluginUUID": "com.github.ambiso.opendeck-akp05",
+  "CodePathWin": "opendeck-akp05-win.exe",
+  "Icon": "assets/icon",
+  "Category": "Hardware",
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Actions": [],
+  "DeviceNamespace": "n4"
+}

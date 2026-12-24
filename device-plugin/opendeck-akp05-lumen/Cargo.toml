@@ -1,0 +1,25 @@
+[package]
+name = "opendeck-akp05"
+version = "0.12.0-lumen2"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0"
+
+[dependencies]
+data-url = "0.3.2"
+dirs = "7"
+env_logger = "0.11.11"
+futures-lite = "2.6.1"
+image = { version = "0.25.10", default-features = false, features = [
+  "bmp",
+  "jpeg",
+  "png",
+] }
+log = "0.4.34"
+mirajazz = { git = "https://github.com/ambiso/mirajazz.git", rev = "a5eb817033fbc0d63902db68f107535cb2ab81cd" }
+openaction = "2.8.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.145"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-util = { version = "0.7.20", features = ["full"] }
+toml = "1.1.8"

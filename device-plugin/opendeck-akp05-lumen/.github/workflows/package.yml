@@ -1,0 +1,60 @@
+name: Package
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - name: Native build, tests, formatting, lint, and audit
+        run: nix flake check --print-build-logs
+      - name: Build release executables for all platforms
+        run: |
+          nix build .#linux-static --out-link result-linux --print-build-logs
+          nix build .#windows --out-link result-windows --print-build-logs
+          nix build .#macos-universal --out-link result-macos --print-build-logs
+          mkdir -p binaries
+          cp result-linux/bin/opendeck-akp05 binaries/opendeck-akp05-linux
+          cp result-windows/bin/opendeck-akp05.exe binaries/opendeck-akp05-win.exe
+          cp result-macos/bin/opendeck-akp05 binaries/opendeck-akp05-mac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binaries
+          path: binaries/
+          if-no-files-found: error
+
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - uses: actions/download-artifact@v8
+        with:
+          name: binaries
+          path: binaries
+      - name: Package all platforms
+        run: nix run .#package-plugin -- binaries opendeck-akp05.plugin.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opendeck-akp05.plugin
+          path: opendeck-akp05.plugin.zip
+          if-no-files-found: error
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: opendeck-akp05.plugin.zip
