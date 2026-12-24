@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-mask-inv.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g>
+      <path d="M72.971 68.971 C63.598 78.343 48.402 78.343 39.029 68.971 C29.657 59.598 29.657 44.402 39.029 35.029 C48.402 25.657 63.598 25.657 72.971 35.029 C82.343 44.402 82.343 59.598 72.971 68.971 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M72.971 35.029 C82.343 44.402 82.343 59.598 72.971 68.971 C63.598 78.343 48.402 78.343 39.029 68.971 Z" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>

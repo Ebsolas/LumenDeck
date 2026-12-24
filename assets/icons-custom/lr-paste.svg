@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>lr-paste.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M51.635 35.625 L87.8 35.625 C90.009 35.625 91.8 37.416 91.8 39.625 L91.8 96.641 C91.8 98.85 90.009 100.641 87.8 100.641 L51.635 100.641 C49.426 100.641 47.635 98.85 47.635 96.641 L47.635 39.625 C47.635 37.416 49.426 35.625 51.635 35.625 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M39.468 5.642 L62.811 5.642 C64.668 5.642 66.173 7.148 66.173 9.005 L66.173 9.005 L36.105 9.005 L36.105 9.005 C36.105 7.148 37.611 5.642 39.468 5.642 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M60.314 16.439 L41.965 16.439 C40.86 16.439 39.965 15.544 39.965 14.439 L39.965 12.386 L62.314 12.386 L62.314 14.439 C62.314 15.544 61.419 16.439 60.314 16.439 Z" fill="#ffffff"/>
+    <path d="M24.576 16.6 C24.576 14.391 26.367 12.6 28.576 12.6 L36.105 12.6 L36.105 15.558 C36.105 17.768 37.896 19.558 40.105 19.558 L62.173 19.558 C64.382 19.558 66.173 17.768 66.173 15.558 L66.173 12.6 L73.703 12.6 C75.912 12.6 77.703 14.391 77.703 16.6 L77.703 35.625 L51.635 35.625 C49.426 35.625 47.635 37.416 47.635 39.625 L47.635 90.809 L28.576 90.809 C26.367 90.809 24.576 89.018 24.576 86.809 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="54.683" y1="45.494" x2="84.751" y2="45.494" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="54.683" y1="54.903" x2="84.751" y2="54.903" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="54.683" y1="64.313" x2="84.751" y2="64.313" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-brush.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g>
+      <path d="M86.149 24.579 C86.254 24.67 85.342 25.724 85.291 25.787 C74.852 38.833 63.545 51.94 51.662 63.675 C50.284 65.036 45.76 69.47 43.828 66.716 C42.162 64.342 45.667 60.967 47.111 59.548 C59.079 47.776 72.467 35.768 85.441 25.073 C85.49 25.032 86.056 24.499 86.149 24.579 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-linecap="square" stroke-linejoin="round"/>
+      <path d="M35.571 69.691 C38.249 67.189 42.534 69.597 43.359 72.071 C44.185 74.545 41.792 76.923 38.56 78.65 C34.214 80.973 25.844 72.932 25.842 69.295 C25.842 68.804 32.063 72.967 35.571 69.691 Z" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>

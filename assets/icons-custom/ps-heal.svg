@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-heal.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M39.77 53.854 L51.084 65.168 L45.35 70.902 C43.788 72.464 41.255 72.464 39.693 70.902 L34.036 65.245 C32.474 63.683 32.474 61.151 34.036 59.589 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M72.307 26.975 L77.964 32.632 C79.526 34.194 79.526 36.727 77.964 38.289 L72.23 44.023 L60.916 32.709 L66.65 26.975 C68.212 25.413 70.745 25.413 72.307 26.975 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <polygon points="57.049,36.576 68.362,47.89 54.951,61.301 43.638,49.987" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-rotate.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M76 52 C76 61.276 69.622 69.334 60.595 71.465 C51.568 73.596 42.26 69.241 38.111 60.944 C33.963 52.648 36.064 42.588 43.185 36.645 C50.306 30.702 60.58 30.435 68 36" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="68.502,28.811 69.888,38.404 59.506,38.308" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-eraser.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <line x1="44.983" y1="84" x2="84" y2="84" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M59.545 36.656 L74.099 51.21 C75.661 52.772 75.661 55.305 74.099 56.867 L48.137 82.828 C46.575 84.391 44.042 84.391 42.48 82.828 L27.927 68.275 C26.365 66.713 26.365 64.18 27.927 62.618 L53.889 36.656 C55.451 35.094 57.983 35.094 59.545 36.656 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M42.958 53.244 L57.512 67.797 C59.074 69.359 59.074 71.892 57.512 73.454 L48.137 82.828 C46.575 84.391 44.042 84.391 42.48 82.828 L27.927 68.275 C26.365 66.713 26.365 64.18 27.927 62.618 L37.301 53.244 C38.864 51.681 41.396 51.681 42.958 53.244 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+  </g>
+</svg>

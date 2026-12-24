@@ -130,7 +130,10 @@ export function resolveIconRenderSource(
 export function writeUxpIcon(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
   const dest = path.join(dir, "icon.png");
-  const plugin = path.join(SVG_DIR, "plugin.svg");
+  const custom = path.join(CUSTOM_DIR, "plugin.svg");
+  const plugin = fs.existsSync(custom)
+    ? custom
+    : path.join(SVG_DIR, "plugin.svg");
   if (!fs.existsSync(plugin)) writeSvgSources();
   renderSvg(rsvg(), plugin, dest, TILE_SIZE);
   return dest;

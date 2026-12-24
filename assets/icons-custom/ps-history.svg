@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-history.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M32.687 40.476 C36.936 31.898 45.779 26 56 26 C70.359 26 82 37.641 82 52 C82 66.359 70.359 78 56 78 C41.641 78 30 66.359 30 52" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="56,38 56,52 70,52" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="31.02,32.341 31.506,42.872 41.688,38" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32.33 42.478" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>lr-auto.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <rect x="17.719" y="16" width="76.562" height="60.283" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <polygon points="94.281,16 17.719,16 17.719,76.283" fill="#ffffff"/>
+    <path d="M71.54 45.932 L76.416 41.934 L81.293 45.932 L87.567 46.553 L88.189 52.828 L92.186 57.704 L88.189 62.581 L87.567 68.856 L81.293 69.477 L76.416 73.474 L71.54 69.477 L65.265 68.856 L64.644 62.581 L60.646 57.704 L64.644 52.828 L65.265 46.553 Z M76.416 47.119 C70.57 47.119 65.831 51.858 65.831 57.704 C65.831 63.551 70.57 68.29 76.416 68.29 C82.263 68.29 87.002 63.551 87.002 57.704 C87.002 51.858 82.263 47.119 76.416 47.119 Z" fill="#ffffff"/>
+    <line x1="67.514" y1="58.811" x2="74.87" y2="65.979" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="85.318" y1="53.433" x2="72.961" y2="65.79" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+  </g>
+</svg>

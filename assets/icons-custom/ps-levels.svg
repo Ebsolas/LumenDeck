@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-levels.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <line x1="34.165" y1="13.703" x2="34.149" y2="30.882" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10"/>
+    <line x1="34.134" y1="45.748" x2="34.115" y2="66" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10"/>
+    <line x1="56.051" y1="13.703" x2="56.027" y2="37.852" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10"/>
+    <line x1="56.013" y1="52.898" x2="56" y2="66" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10"/>
+    <line x1="77.885" y1="13.703" x2="77.872" y2="27.893" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10"/>
+    <line x1="77.857" y1="42.5" x2="77.835" y2="66" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10"/>
+    <path d="M29.153 31.576 L39.177 31.576 C40.282 31.576 41.177 32.471 41.177 33.576 L41.177 43.6 C41.177 44.704 40.282 45.6 39.177 45.6 L29.153 45.6 C28.049 45.6 27.153 44.704 27.153 43.6 L27.153 33.576 C27.153 32.471 28.049 31.576 29.153 31.576 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M50.988 38.588 L61.012 38.588 C62.117 38.588 63.012 39.483 63.012 40.588 L63.012 50.612 C63.012 51.716 62.117 52.612 61.012 52.612 L50.988 52.612 C49.883 52.612 48.988 51.716 48.988 50.612 L48.988 40.588 C48.988 39.483 49.883 38.588 50.988 38.588 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M72.823 28.472 L82.847 28.472 C83.951 28.472 84.847 29.367 84.847 30.472 L84.847 40.496 C84.847 41.6 83.951 42.496 82.847 42.496 L72.823 42.496 C71.718 42.496 70.823 41.6 70.823 40.496 L70.823 30.472 C70.823 29.367 71.718 28.472 72.823 28.472 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <path d="M34.143 36.763" fill="#000000"/>
+  </g>
+</svg>

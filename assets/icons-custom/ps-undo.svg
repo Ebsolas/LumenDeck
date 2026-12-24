@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-undo.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g>
+      <g>
+        <path d="M37.816 44 C37.816 34 47.816 26 59.816 26" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="32.183,35.825 35.871,46.652 44.596,39.599" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M37.536 59.35 C42.616 70.584 55.38 76.208 67.113 72.318 C76.919 69.068 83.567 59.91 83.633 49.58 C83.721 35.684 72.094 24.608 58.22 25.345 C47.063 25.937 38.062 34.054 35.901 44.548" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

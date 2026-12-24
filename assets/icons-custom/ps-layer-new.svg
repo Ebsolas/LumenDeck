@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-layer-dup.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M31 42 L65 42 C66.657 42 68 43.343 68 45 L68 67 C68 68.657 66.657 70 65 70 L31 70 C29.343 70 28 68.657 28 67 L28 45 C28 43.343 29.343 42 31 42 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M47 30 L81 30 C82.657 30 84 31.343 84 33 L84 55 C84 56.657 82.657 58 81 58 L47 58 C45.343 58 44 56.657 44 55 L44 33 C44 31.343 45.343 30 47 30 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <line x1="75.54" y1="34.896" x2="75.54" y2="42" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="71.988" y1="38.448" x2="79.092" y2="38.448" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

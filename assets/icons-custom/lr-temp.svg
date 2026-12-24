@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>lr-temp.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M46.589 25.365 C46.589 21.076 50.066 17.598 54.356 17.598 C58.645 17.598 62.122 21.076 62.122 25.365 L62.122 70.111 C67.063 72.848 70.409 78.115 70.409 84.164 C70.409 93.029 63.221 100.217 54.356 100.217 C45.49 100.217 38.303 93.029 38.303 84.164 C38.303 78.115 41.648 72.848 46.589 70.111 Z" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="47.699" y1="55.03" x2="56" y2="55.03" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="47.699" y1="44.5" x2="56" y2="44.5" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="47.699" y1="33.971" x2="56" y2="33.971" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <circle cx="54.356" cy="84.306" r="12.015" fill="#ffffff"/>
+    <rect x="50.535" y="61.144" width="7.641" height="16.445" fill="#ffffff"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>ps-lasso.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M54 67 C46.152 66.779 41.52 63.312 39.021 55.843 C36.674 48.827 36.736 36.76 44.012 30.708 C47.735 27.611 50.547 25.891 57.963 25.891 C65.88 25.891 74.08 30.669 75.922 39.018 C77.76 47.344 75.109 55.618 68.412 60.954 C63.98 64.486 59.217 65.977 53.747 67.053 C50.007 67.788 41.418 70.522 38.122 68.773 C31.663 65.343 42.588 48.545 51.9 58.261" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M52 59 C56 67 54 77 46 81" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

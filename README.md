@@ -328,7 +328,7 @@ Run `app-switching/setup-app-switching.ps1` (Windows PowerShell 5.1, no admin), 
 
 ## Version
 
-Current packaged plugin Version: **1.1.0-b1**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
+Current packaged plugin Version: **1.1.0-b2**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
 
 ## Packaging on this machine
 

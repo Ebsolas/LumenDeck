@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>lr-reject.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <polyline points="47.626,72.38 47.626,31.404 74.374,40.312 47.626,49.22" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="56" cy="52.597" r="32.225" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="33.666" y1="75.827" x2="78.088" y2="31.404" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+    <line x1="23.775" y1="6.888" x2="25.288" y2="8.4" fill="none" stroke="#ffffff" stroke-width="4" stroke-miterlimit="10"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="112" viewBox="0 0 112 112">
+  <title>lr-highlights.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <polygon points="84,72 28,72 42,44 56,58 70,36" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="70" cy="36" r="6" fill="#ffffff"/>
+  </g>
+</svg>
