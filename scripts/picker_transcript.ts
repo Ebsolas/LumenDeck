@@ -13,8 +13,8 @@ import { emptyConfig, saveConfig } from "../src/shared/config.ts";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT =
-  "<local-path>/polish-2/simulator-transcript.txt";
+const OUT = process.env.LUMENDECK_TRANSCRIPT_OUT ??
+  path.join(ROOT, "build", "simulator-transcript.txt");
 
 async function freePort(): Promise<number> {
   return await new Promise((resolve, reject) => {

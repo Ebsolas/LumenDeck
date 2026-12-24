@@ -16,10 +16,16 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SVG_DIR = path.join(ROOT, "assets", "icons-src");
 const CUSTOM_DIR = path.join(ROOT, "assets", "icons-custom");
-const CONTACT_DIR = "<local-path>/polish-1";
-const STRIP_MOCK_DIR = "<local-path>/polish-1b";
-const PICKER_MOCK_DIR = "<local-path>/polish-2";
-const POLISH3_DIR = "<local-path>/polish-3";
+// Optional preview sheets (contact sheets, strip mock-ups, SVG zip) are only
+// written when LUMENDECK_PREVIEW_DIR is set. Subfolders keep the old names.
+const PREVIEW_DIR = process.env.LUMENDECK_PREVIEW_DIR ?? "";
+function previewDir(name: string): string {
+  return PREVIEW_DIR ? path.join(PREVIEW_DIR, name) : "";
+}
+const CONTACT_DIR = previewDir("polish-1");
+const STRIP_MOCK_DIR = previewDir("polish-1b");
+const PICKER_MOCK_DIR = previewDir("polish-2");
+const POLISH3_DIR = previewDir("polish-3");
 
 const PS_STRIP_SECTIONS: Array<{ file: string; title: string; value: string }> =
   [
@@ -144,16 +150,16 @@ export function writePluginAssets(pluginRoot: string): string[] {
   const def = path.join(pluginRoot, "actionDefaultImage.png");
   fs.copyFileSync(path.join(pluginRoot, "icons", "plugin.png"), def);
   written.push(def);
-  if (fs.existsSync(CONTACT_DIR)) {
+  if (CONTACT_DIR && fs.existsSync(CONTACT_DIR)) {
     written.push(...writeContactSheets(CONTACT_DIR));
   }
-  if (fs.existsSync(STRIP_MOCK_DIR)) {
+  if (STRIP_MOCK_DIR && fs.existsSync(STRIP_MOCK_DIR)) {
     written.push(...writeStripMocks(STRIP_MOCK_DIR));
   }
-  if (fs.existsSync(PICKER_MOCK_DIR)) {
+  if (PICKER_MOCK_DIR && fs.existsSync(PICKER_MOCK_DIR)) {
     written.push(...writePickerMocks(PICKER_MOCK_DIR));
   }
-  if (fs.existsSync(POLISH3_DIR)) {
+  if (POLISH3_DIR && fs.existsSync(POLISH3_DIR)) {
     written.push(...writeTransparencyContactSheet(POLISH3_DIR));
     written.push(writeSvgZip(POLISH3_DIR));
   }
@@ -506,10 +512,16 @@ export function writePickerMocks(outDir: string): string[] {
 if ((import.meta as { main?: boolean }).main) {
   const out = process.argv[2] ?? "build/plugin/icons";
   writeIcons(out);
-  if (fs.existsSync(CONTACT_DIR)) writeContactSheets(CONTACT_DIR);
-  if (fs.existsSync(STRIP_MOCK_DIR)) writeStripMocks(STRIP_MOCK_DIR);
-  if (fs.existsSync(PICKER_MOCK_DIR)) writePickerMocks(PICKER_MOCK_DIR);
-  if (fs.existsSync(POLISH3_DIR)) {
+  if (CONTACT_DIR && fs.existsSync(CONTACT_DIR)) {
+    writeContactSheets(CONTACT_DIR);
+  }
+  if (STRIP_MOCK_DIR && fs.existsSync(STRIP_MOCK_DIR)) {
+    writeStripMocks(STRIP_MOCK_DIR);
+  }
+  if (PICKER_MOCK_DIR && fs.existsSync(PICKER_MOCK_DIR)) {
+    writePickerMocks(PICKER_MOCK_DIR);
+  }
+  if (POLISH3_DIR && fs.existsSync(POLISH3_DIR)) {
     writeTransparencyContactSheet(POLISH3_DIR);
     writeSvgZip(POLISH3_DIR);
   }

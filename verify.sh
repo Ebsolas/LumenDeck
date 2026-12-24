@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-ARCH=(podman exec -w "$ROOT" arch)
+# Use the "arch" podman toolbox when it is available, otherwise run tools directly.
+if [ -z "${LUMENDECK_NO_PODMAN:-}" ] && command -v podman >/dev/null 2>&1 &&
+  podman exec -w "$ROOT" arch true >/dev/null 2>&1; then
+  ARCH=(podman exec -w "$ROOT" arch)
+else
+  ARCH=()
+  cd "$ROOT"
+fi
 
 fail() {
   printf '%s\n' "$1"

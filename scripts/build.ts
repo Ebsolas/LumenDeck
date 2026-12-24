@@ -243,9 +243,9 @@ function main(): void {
     if (hdr !== "MZ") throw new Error("simulator exe is not a Windows PE");
   }
 
-  const stockAkp =
+  const stockAkp = process.env.LUMENDECK_STOCK_AKP05_ZIP ||
     "<local-path>";
-  const patchedAkp =
+  const patchedAkp = process.env.LUMENDECK_PATCHED_AKP05_ZIP ||
     "<local-path>/dist-lumen/opendeck-akp05-lumen2.plugin.zip";
   if (!fs.existsSync(stockAkp)) {
     throw new Error(`missing stock akp05 zip: ${stockAkp}`);
@@ -274,7 +274,15 @@ function main(): void {
   sums.sort();
   fs.writeFileSync(path.join(DIST, "SHA256SUMS"), sums.join("\n") + "\n");
 
-  const destRoot = "<local-path>";
+  const destEnv = process.env.LUMENDECK_ARTIFACT_DIR;
+  const legacyDest = "<local-path>";
+  const destRoot = destEnv || (fs.existsSync(legacyDest) ? legacyDest : "");
+  if (!destRoot) {
+    process.stdout.write(
+      `build complete: ${DIST} version ${pluginVersion} (no ISO: set LUMENDECK_ARTIFACT_DIR to also write deck-adobe.iso)\n`,
+    );
+    return;
+  }
   fs.mkdirSync(destRoot, { recursive: true });
   copyDir(DIST, destRoot);
 

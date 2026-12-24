@@ -9,3 +9,9 @@ session-id
 session.log
 pairing.json
 config.json
+*.iso
+*.sdPlugin.zip
+*.plugin.zip
+*.ccx
+*.exe
+target/

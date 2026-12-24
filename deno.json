@@ -18,6 +18,7 @@
   },
   "fmt": {
     "exclude": [
+      "device-plugin/",
       "reference/",
       "dist/",
       "build/",

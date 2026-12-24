@@ -1,37 +1,71 @@
-# LumenDeck 1.1.0
+# LumenDeck
 
-OpenDeck plugin plus Photoshop (Windows COM by default) and Lightroom Classic (Lua) bridges so a **VSDInside N4 Pro** (Ajazz AKP05 / Mirabox N4 family, OpenDeck device namespace `n4`) can drive Adobe apps on Windows. Photoshop does not need a UXP panel, UXP Developer Tool, or developer mode.
+LumenDeck is an [OpenDeck](https://github.com/nekename/OpenDeck) plugin that lets a VSDInside N4 Pro macro deck (Ajazz AKP05 / Mirabox N4 family) control Adobe Photoshop and Lightroom Classic on Windows. Keys run commands such as tools, undo/redo, layers, masks and Lightroom ratings or flags. The four push-and-turn knobs adjust brush settings or Develop sliders, and the touch strip shows the live values and can open a per-knob function menu. Photoshop is driven through Windows COM by default, so it needs no UXP panel or developer mode. Lightroom Classic is driven by a small Lua plugin. All communication stays on 127.0.0.1 and is protected by a per-install pairing token.
 
-Hardware used in the default layouts: **10 LCD keys** (2×5, 112×112 px), **4 push-and-turn knobs**, **800×130 touch strip as encoder feedback** (not an Infobar action slot).
+**Experimental.** This is a personal project, provided as-is with no warranty (see [License](#license)). Much of it has been tested only against fakes and mocks, not against live Adobe apps or the deck. See [Status](#status-what-is-verified-and-what-is-untested).
 
-## What is verified vs untested
+## Requirements
 
-Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
+- **Hardware:** VSDInside N4 Pro (USB IDs in the AKP05 / N4 family, OpenDeck device namespace `n4`). The default layouts use 10 LCD keys (2x5, 112x112 px), 4 push-and-turn knobs, and the 800x130 touch strip as encoder feedback.
+- **Software:** Windows, [OpenDeck](https://github.com/nekename/OpenDeck/releases) 2.14.3 with the AKP05 / N4 device plugin, Photoshop (COM backend), and/or Lightroom Classic. Node.js 20+ is only needed if the plugin runs from its `.cjs` entry instead of the bundled `lumendeck.exe`.
+- **Optional:** the experimental device plugin fork in [`device-plugin/opendeck-akp05-lumen/`](device-plugin/opendeck-akp05-lumen/README-LUMENDECK.md) (0.12.0-lumen2). It adds strip section taps, strip swipes and live knob LED colors. Without it, LumenDeck still works with the stock device plugin, minus those extras.
+- **To build from source:** [Deno](https://deno.com) 2.x and `rsvg-convert` (librsvg). `xorriso` is only needed for the optional ISO. The Lua tests use `luajit`. The device plugin fork builds with Rust (Nix flake upstream).
 
-- Protocol framing, auth (bad/missing token rejected), loopback bind
-- Photoshop COM backend selection, ExtendScript command plans, helper JSON framing, not-running / crash restart / timeouts (fake helper; no Photoshop)
-- Command mapping for every catalog feature
-- Slider/dial clamping and Lightroom knob pages
-- Lua modules under luajit with a stubbed `Lr*` API
-- Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (command reaches the mock, no `showOk`, no `showAlert`) against a fake OpenDeck WebSocket
-- Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle or per-encoder Photoshop undo
-- Strip function picker: menu state machine (open / wrap-scroll / pick / timeout cancel / persist), plugin round-trip against a fake OpenDeck socket, glyph+value layout (no title)
-- Dial coalescing: ticks that arrive while a command is in flight become one follow-up call with the summed ticks
-- Photoshop busy/stroke: fake helper `busy` during ticks → one final apply; strip shows the pending value with a `~` suffix; COM helper returns `busy` quickly; commands do not pile up after a timeout
-- Knob LED UDP: unset config sends nothing; enabled PI/config sends clamped JSON to `127.0.0.1:19845`
-- Simulator: talks to `BridgeHub` over the real protocol, CSRF/origin blocks, token never appears in the UI JSON
-- Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
-- Profile JSON shape against OpenDeck 2.14.3 disk schema
-- Generated PNG icons, packaged zip/ccx/iso (host build)
+## Features
 
-Untested on real hardware / Adobe:
+- Photoshop keys and knobs through Windows COM and ExtendScript: tools, undo/redo, history, layers, masks, adjustment layers, blend modes, flip/rotate, zoom, and Run Action. An optional UXP panel bridge is kept as a fallback.
+- Lightroom Classic keys and knobs through a Lua plugin over localhost sockets: Develop sliders, knob pages (Tone / Range / Color / Presence), ratings, flags, presets, crop and photo navigation.
+- Touch strip layouts (`picker`, `classic`, `bar`, `icon`) with configurable colors and backgrounds, plus a per-knob function picker menu.
+- Dial tick coalescing, and a pending `~` marker while Photoshop is busy during a stroke.
+- Optional live knob LED colors, including separate Photoshop and Lightroom colors, sent to the device plugin fork over localhost UDP.
+- OpenDeck profiles for Photoshop and Lightroom, with automatic switching by foreground app.
+- A simulator that imitates the Photoshop and Lightroom bridges for testing without Adobe apps.
+- Custom icons: drop your own SVG or PNG glyphs into `assets/icons-custom/`.
 
-- Photoshop COM `DoJavaScript` / attach to a live `Photoshop.Application`
-- Photoshop UXP `batchPlay` descriptors inside Photoshop (UXP fallback)
-- Lightroom Classic `LrSocket` / `LrDevelopController` inside Lightroom
-- OpenDeck install-from-file on Windows, encoder LCD feedback on the N4 Pro strip
-- Native `lumendeck.exe` on Windows (Linux compile of the same source is smoke-tested; the PE is produced with `deno compile --target x86_64-pc-windows-msvc`)
-- Lightroom cloud keyboard shortcuts (Adobe helpx returned HTTP 403; marked uncertain)
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `src/plugin/` | OpenDeck plugin: bridge, Photoshop COM helper, property inspector, strip layouts |
+| `src/shared/` | Protocol, command catalog, config, strip/picker logic, PNG writer |
+| `src/photoshop/` | Optional Photoshop UXP panel bridge (fallback backend) |
+| `src/lightroom/LumenDeck.lrplugin/` | Lightroom Classic Lua plugin |
+| `src/profiles/` | N4 Pro profile generation |
+| `src/app-switching/` | PowerShell script and notes for per-app profile switching |
+| `src/simulator/` | LumenDeck Simulator |
+| `scripts/` | Build and icon generation scripts |
+| `assets/icons-src/` | Generated SVG glyph sources |
+| `assets/icons-custom/` | Hand-edited custom SVG glyphs (used instead of `icons-src`) |
+| `data/` | Defaults, slider ranges, knob pages, shortcut data |
+| `n4-leds/` | Example knob LED configs for the device plugin |
+| `tests/` | Deno, Lua and PowerShell tests |
+| `device-plugin/opendeck-akp05-lumen/` | Experimental GPL-3.0 fork of the OpenDeck AKP05 device plugin (separate program) |
+| `verify.sh` | Format check, lint, type check, and all tests |
+| `REPORT.md`, `BRIEF*.md` | Development notes from building the project |
+
+## Building
+
+```bash
+git clone https://github.com/Ebsolas/LumenDeck.git
+cd LumenDeck
+
+# checks and tests (on this project's dev machine the tools run inside a podman "arch" toolbox)
+./verify.sh
+
+# package the plugin, bridges, profiles and simulator into dist/
+deno run -A scripts/build.ts
+```
+
+`scripts/build.ts` writes `dist/` and needs two device plugin zips to include: the stock `opendeck-akp05.plugin.zip` and the patched `opendeck-akp05-lumen2.plugin.zip`. Point it at them with environment variables:
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `LUMENDECK_STOCK_AKP05_ZIP` | Stock AKP05 device plugin zip | the original author's local path |
+| `LUMENDECK_PATCHED_AKP05_ZIP` | Patched lumen2 device plugin zip, built from `device-plugin/opendeck-akp05-lumen/` | the original author's local path |
+| `LUMENDECK_ARTIFACT_DIR` | Extra output folder that receives a copy of `dist/` and `deck-adobe.iso` (needs `xorriso`) | the original author's local path, if it exists; otherwise no ISO is built |
+
+If the ISO step is skipped, `dist/` still contains everything needed to install.
+
 
 ## Ports and pairing
 
@@ -71,7 +105,7 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
 
 ## Windows install
 
-1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin. For strip tap / long press / swipe / live knob RGB, install `opendeck-akp05-lumen2.plugin.zip` from this ISO (folder name matches stock). To restore stock v0.12.0, install `opendeck-akp05.plugin.zip` instead.
+1. Install [OpenDeck 2.14.3](https://github.com/nekename/OpenDeck/releases) and the N4 Pro device plugin. For strip tap / long press / swipe / live knob RGB, install `opendeck-akp05-lumen2.plugin.zip` from the packaged `dist/` output (folder name matches stock). To restore stock v0.12.0, install `opendeck-akp05.plugin.zip` instead.
 2. **Node.js 20+ LTS** is required if you use the `.cjs` plugin entry (`CodePath`). If `bin/lumendeck.exe` is present, OpenDeck uses `CodePathWin` and Node is not required for the deck plugin.
 3. OpenDeck → Plugins → Install from file → `com.lumendeck.adobe.sdPlugin.zip`. OpenDeck 2.14.3 always replaces the existing folder of the same name (it does not compare Version). The packaged `manifest.json` `Version` is stamped `1.1.0-b<N>` so the Plugins list shows that the new zip landed. Confirm `%APPDATA%\opendeck\plugins\com.lumendeck.adobe.sdPlugin\manifest.json` Version matches `dist/VERSION`.
 4. Copy the token from `%APPDATA%\LumenDeck\config.json` (plugin writes this on first launch).
@@ -84,18 +118,18 @@ or `"app":"lightroom-classic"`. Server replies `auth_ok` or `auth_error`. Comman
    - File → Plug-in Manager → Add → `LumenDeck.lrplugin` (or unzip `LumenDeck.lrplugin.zip`).
    - The Lua plugin reads `%APPDATA%\LumenDeck\config.json`. Enable the plugin and restart Lightroom if sockets do not connect.
 7. **Profiles and per-app switching**
-   - Connect the N4 Pro once so OpenDeck creates `%APPDATA%\opendeck\profiles\n4-<serial>\`.
-   - From this ISO, run `app-switching/setup-app-switching.ps1` in Windows PowerShell 5.1 (no admin):
+   - Connect the N4 Pro once so OpenDeck creates `%APPDATA%\opendeck\profiles\n4-<serial>`.
+   - From the packaged output, run `app-switching/setup-app-switching.ps1` in Windows PowerShell 5.1 (no admin):
 
      `powershell.exe -NoProfile -ExecutionPolicy Bypass -File app-switching\setup-app-switching.ps1`
 
      That copies **LumenDeck Photoshop** and **LumenDeck Lightroom** into every `n4-*` device folder (and optional Layers / Library profiles for manual use), then writes `%APPDATA%\opendeck\applications.json` so OpenDeck 2.14.3 switches profiles from the foreground app. `opendeck_default` is the profile already selected on the device (usually `Default`). `Default.json` is never overwritten. Use `-Force` to replace existing LumenDeck profile files, `-Remove` to drop the app mappings (profile files stay).
-   - **Reinstalling the plugin zip does not replace profiles** already copied into `%APPDATA%\opendeck\profiles\n4-*\`. To pick up new icons, image paths, and strip actions, rerun:
+   - **Reinstalling the plugin zip does not replace profiles** already copied into `%APPDATA%\opendeck\profiles\n4-*`. To pick up new icons, image paths, and strip actions, rerun:
 
      `powershell.exe -NoProfile -ExecutionPolicy Bypass -File app-switching\setup-app-switching.ps1 -Force`
 
-     `-Force` overwrites the four LumenDeck `*.json` profile files (it first copies each existing file into `lumendeck-app-switching-backup-<timestamp>\` under the OpenDeck dir). It does not merge per-key edits: anything you changed on those profiles is replaced. `Default.json` and other profiles are left alone. Then **restart OpenDeck** (or the VM) so it reloads the JSON. Needed after the strip-picker update so encoder `functionList` and `tapAction=picker` ship. The VM must be restarted to see a rebuilt ISO because QEMU still holds the old deleted ISO.
-   - Restart OpenDeck or the VM. OpenDeck reads `applications.json` at startup.
+     `-Force` overwrites the four LumenDeck `*.json` profile files (it first copies each existing file into `lumendeck-app-switching-backup-<timestamp>` under the OpenDeck dir). It does not merge per-key edits: anything you changed on those profiles is replaced. `Default.json` and other profiles are left alone. Then **restart OpenDeck** so it reloads the JSON. Needed after the strip-picker update so encoder `functionList` and `tapAction=picker` ship.
+   - Restart OpenDeck. OpenDeck reads `applications.json` at startup.
    - Photoshop's Windows app name is the exe **FileDescription**, which includes the year (`Adobe Photoshop 2027` on the current install). The script detects `C:\Program Files\Adobe\Adobe Photoshop*\Photoshop.exe` and also adds the stems `Photoshop` and `Lightroom`. A future Photoshop version may need that key updated; rerun the script after upgrading.
    - Manual copy still works: `profiles/n4pro-photoshop-main.json` etc. into the `n4-*` folder, or drag actions from `profiles/layouts.txt`.
 8. **Lightroom cloud (desktop)** has no plugin API. Install the Starter Pack (bundled with OpenDeck) and use `n4pro-lightroom-cloud.json`. Shortcuts only work while Lightroom is focused.
@@ -154,7 +188,7 @@ The 1 s swipe flash still applies when no menu is open (Undo / Redo / Prev / Nex
 
 Empty text/bar color fields keep the renderer defaults. Strip background defaults to `#14161a`. `picker` is glyph + live value on the 200×100 cell. `classic` is title + live value. `icon` is the encoder state image only.
 
-**Install / refresh:** after this plugin update, rerun `app-switching/setup-app-switching.ps1 -Force` and restart OpenDeck so the shipped encoder `functionList` / `tapAction=picker` settings land. The VM must be restarted to see a rebuilt ISO (QEMU still holds the old deleted ISO).
+**Install / refresh:** after this plugin update, rerun `app-switching/setup-app-switching.ps1 -Force` and restart OpenDeck so the shipped encoder `functionList` / `tapAction=picker` settings land.
 
 **Parity (short):**
 
@@ -198,17 +232,17 @@ Dial/strip icons are glyphs only. The picker layout draws the glyph plus the liv
 ### Rebuild glyphs from SVG
 
 ```bash
-# Full plugin + ISO (also stamps Version 1.1.0-b<N>)
-podman exec -w <repo> arch deno run -A scripts/build.ts
+# Full package (also stamps Version 1.1.0-b<N>)
+deno run -A scripts/build.ts
 
 # Icons only, into an output folder
-podman exec -w <repo> arch deno run -A scripts/generate_icons.ts build/com.lumendeck.adobe.sdPlugin/icons
+deno run -A scripts/generate_icons.ts build/com.lumendeck.adobe.sdPlugin/icons
 ```
 
 `assets/icons-src/<name>.svg` is the source of truth. A rebuild **does not overwrite** an SVG that already exists. Edit those files, then rebuild. To re-seed every SVG from `scripts/icon_svgs.ts` (destroys SVG edits):
 
 ```bash
-podman exec -e LUMENDECK_OVERWRITE_SVGS=1 -w <repo> arch deno run -A scripts/generate_icons.ts build/com.lumendeck.adobe.sdPlugin/icons
+LUMENDECK_OVERWRITE_SVGS=1 deno run -A scripts/generate_icons.ts build/com.lumendeck.adobe.sdPlugin/icons
 ```
 
 ### Custom icons
@@ -221,7 +255,6 @@ podman exec -e LUMENDECK_OVERWRITE_SVGS=1 -w <repo> arch deno run -A scripts/gen
 
 PNG in `assets/icons-custom/` wins over SVG. Names match the catalog (`ps-brush.png`, `lr-exposure.png`, `plugin.png`, …). Dropping a PNG only into `dist/.../icons/` does **not** survive the next `scripts/build.ts` (that folder is rebuilt).
 
-A zip of the tile-less SVGs ships next to this README in the polish-3 task dir as `lumendeck-icons-svg.zip`.
 
 ### User backgrounds
 
@@ -248,13 +281,13 @@ The zip folder name is `com.github.ambiso.opendeck-akp05.sdPlugin` for stock, lu
 
 **Install the strip + live RGB patch (0.12.0-lumen2):**
 
-1. OpenDeck → Plugins → Install from file → `opendeck-akp05-lumen2.plugin.zip` (on this ISO).
+1. OpenDeck → Plugins → Install from file → `opendeck-akp05-lumen2.plugin.zip` (from the packaged `dist/` output).
 2. Leave `%APPDATA%\opendeck-akp05\config.toml` in place (`bgpic`, `vibration`, `[leds]` keep working). Optional keys: `strip_as_knob_press` (default false), `strip_swipe_port` (default 19844, `0` off), `strip_background` (JPEG/PNG/BMP underlay), `led_udp_port` (default 19845, `0` off).
 3. Reconnect the deck or restart OpenDeck.
 
 **Restore stock v0.12.0:**
 
-1. OpenDeck → Plugins → Install from file → `opendeck-akp05.plugin.zip` (stock zip on this ISO).
+1. OpenDeck → Plugins → Install from file → `opendeck-akp05.plugin.zip` (stock zip from the packaged `dist/` output).
 2. Keep the same `config.toml`. Unknown lumen keys are ignored by stock.
 
 Windows-only zip: Linux/mac device-plugin binaries are not in this build.
@@ -308,7 +341,7 @@ akp05 lumen2 binds `127.0.0.1:19845` (`led_udp_port`, `0` off), clamps brightnes
 
 ### Device-plugin files (still work without LumenDeck)
 
-Copy the examples in `n4-leds/` into `%APPDATA%\opendeck-akp05\`. `[leds] brightness` is 0–100. `[leds.mode.Static] colors` is one RGB triple per knob. Optional `leds.toml` replaces the `[leds]` section (no `[leds]` prefix). With no Static colors and LumenDeck unset, no LED HID is sent (same as v0.12.0).
+Copy the examples in `n4-leds/` into `%APPDATA%\opendeck-akp05`. `[leds] brightness` is 0–100. `[leds.mode.Static] colors` is one RGB triple per knob. Optional `leds.toml` replaces the `[leds]` section (no `[leds]` prefix). With no Static colors and LumenDeck unset, no LED HID is sent (same as v0.12.0).
 
 **OpenDeck exit:** firmware then shows **hardcoded red** on all knobs (the plugin does not write red RGB itself).
 
@@ -324,11 +357,11 @@ If Photoshop is quit, the helper reports `not running` and the plugin shows an a
 
 **Dials during strokes.** Photoshop’s COM thread is busy while a mouse/pen stroke is tracked, so `DoJavaScript` is rejected (`busy`) or delayed. The helper returns `busy` quickly instead of blocking for seconds. Ticks still move the strip immediately. A `~` suffix appears only when a Photoshop command has been pending longer than about 150 ms (Photoshop is actually busy). Quick turns never show `~`, and Lightroom never does. After the stroke ends, one coalesced apply is sent (absolute SET when a timeout had been in flight) and `~` clears. Intermediate values are not replayed as a burst. Photoshop itself does not apply COM/UXP brush size/opacity/flow/hardness to the dab already being painted; the new value takes effect on the next stroke. Keyboard `[` / `]` is not simulated.
 
-No Photoshop add-on is installed. The UXP panel remains in the ISO for the optional `uxp` fallback.
+No Photoshop add-on is installed. The UXP panel is still packaged for the optional `uxp` fallback.
 
 ## Application profile switching (N4 Pro)
 
-OpenDeck 2.14.3 already switches profiles from the foreground app using `%APPDATA%\opendeck\applications.json`. This ISO ships ready mappings in `app-switching/`.
+OpenDeck 2.14.3 already switches profiles from the foreground app using `%APPDATA%\opendeck\applications.json`. The packaged output ships ready mappings in `app-switching/`.
 
 | Foreground app (Windows name) | Profile |
 | --- | --- |
@@ -342,11 +375,40 @@ Run `app-switching/setup-app-switching.ps1` (Windows PowerShell 5.1, no admin), 
 
 Current packaged plugin Version: **1.1.0-b4**. Base is `1.1.0` in `data/defaults.json`. Each `scripts/build.ts` run increments `data/build-number` and stamps `manifest.json` `Version` as `1.1.0-b<N>` (also written to `dist/VERSION`). OpenDeck 2.14.3 Install from file always replaces the existing folder; the stamp is how you confirm the new zip is the one loaded.
 
-## Packaging on this machine
 
-```bash
-./verify.sh
-podman exec -w ~/Projects/deck-adobe arch deno run -A scripts/build.ts
-```
+## Status: what is verified and what is untested
 
-Artifacts land in `dist/` and `<local-path>` including `deck-adobe.iso`.
+Verified in this repo (no Adobe apps, no N4 Pro, no Windows runtime):
+
+- Protocol framing, auth (bad/missing token rejected), loopback bind
+- Photoshop COM backend selection, ExtendScript command plans, helper JSON framing, not-running / crash restart / timeouts (fake helper; no Photoshop)
+- Command mapping for every catalog feature
+- Slider/dial clamping and Lightroom knob pages
+- Lua modules under luajit with a stubbed `Lr*` API
+- Plugin smoke: OpenDeck-style CLI args, `registerPlugin`, key event round trip (command reaches the mock, no `showOk`, no `showAlert`) against a fake OpenDeck WebSocket
+- Strip input: `touchTap` tap/hold, stock `dialDown` fallback, UDP swipe → Lightroom page cycle or per-encoder Photoshop undo
+- Strip function picker: menu state machine (open / wrap-scroll / pick / timeout cancel / persist), plugin round-trip against a fake OpenDeck socket, glyph+value layout (no title)
+- Dial coalescing: ticks that arrive while a command is in flight become one follow-up call with the summed ticks
+- Photoshop busy/stroke: fake helper `busy` during ticks → one final apply; strip shows the pending value with a `~` suffix; COM helper returns `busy` quickly; commands do not pile up after a timeout
+- Knob LED UDP: unset config sends nothing; enabled PI/config sends clamped JSON to `127.0.0.1:19845`
+- Simulator: talks to `BridgeHub` over the real protocol, CSRF/origin blocks, token never appears in the UI JSON
+- Compiled Linux binary (`build/lumendeck-linux`) with the same OpenDeck-style args
+- Profile JSON shape against OpenDeck 2.14.3 disk schema
+- Generated PNG icons, packaged zip/ccx/iso (host build)
+
+Untested on real hardware / Adobe:
+
+- Photoshop COM `DoJavaScript` / attach to a live `Photoshop.Application`
+- Photoshop UXP `batchPlay` descriptors inside Photoshop (UXP fallback)
+- Lightroom Classic `LrSocket` / `LrDevelopController` inside Lightroom
+- OpenDeck install-from-file on Windows, encoder LCD feedback on the N4 Pro strip
+- Native `lumendeck.exe` on Windows (Linux compile of the same source is smoke-tested; the PE is produced with `deno compile --target x86_64-pc-windows-msvc`)
+- Lightroom cloud keyboard shortcuts (Adobe helpx returned HTTP 403; marked uncertain)
+
+## License
+
+LumenDeck's own code and assets are licensed under the [MIT License](LICENSE), Copyright (c) 2026 Ebsolas.
+
+`device-plugin/opendeck-akp05-lumen/` is different: it is a fork of the upstream [opendeck-akp05](https://github.com/ambiso/opendeck-akp05) device plugin and stays under **GPL-3.0**, with its own [LICENSE](device-plugin/opendeck-akp05-lumen/LICENSE). It is a separate program. It runs as its own process inside OpenDeck and exchanges small JSON messages with LumenDeck over localhost UDP (ports 19844 and 19845). It is not linked into LumenDeck, so its GPL-3.0 license does not apply to the rest of this repository.
+
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for dependencies, icon sources and trademarks.
