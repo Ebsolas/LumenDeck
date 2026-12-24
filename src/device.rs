@@ -60,8 +60,11 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
         device.set_brightness(50).await?;
         clear_display(&device, strip.as_ref()).await?;
 
+        let live = crate::led_live::snapshot().await;
         log::info!("Applying config: {:?}", cfg);
-        if let Some(led_config::LedMode::Static { ref colors }) = cfg.leds.mode {
+        if live.is_none()
+            && let Some(led_config::LedMode::Static { ref colors }) = cfg.leds.mode
+        {
             device.set_led_brightness(cfg.leds.brightness).await?;
             device.set_led_colors(colors).await?;
         }
@@ -100,6 +103,9 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
         _ = async {
             // Publish before registering: OpenDeck may immediately send images.
             DEVICES.write().await.insert(candidate.id.clone(), device.clone());
+            if let Err(err) = crate::led_live::apply_if_live(&device).await {
+                device.handle_error(&candidate.id, err);
+            }
             if let Err(err) = device_plugin::register_device(
                 candidate.id.clone(), candidate.kind.human_name(),
                 ROW_COUNT as u8, COL_COUNT as u8, ENCODER_COUNT as u8, DEVICE_TYPE,

@@ -23,6 +23,7 @@ mod config;
 mod device;
 mod inputs;
 mod led_config;
+mod led_live;
 mod managed_device;
 mod mappings;
 mod watcher;
@@ -33,12 +34,14 @@ static HANDLER: LazyLock<GlobalEventHandler> = LazyLock::new(|| GlobalEventHandl
     shutdown: CancellationToken::new(),
     resume: Arc::new(Notify::new()),
     watcher: Mutex::new(None),
+    leds: Mutex::new(None),
 });
 
 struct GlobalEventHandler {
     shutdown: CancellationToken,
     resume: Arc<Notify>,
     watcher: Mutex<Option<JoinHandle<()>>>,
+    leds: Mutex<Option<JoinHandle<()>>>,
 }
 #[async_trait]
 impl openaction::global_events::GlobalEventHandler for GlobalEventHandler {
@@ -55,6 +58,10 @@ impl openaction::global_events::GlobalEventHandler for GlobalEventHandler {
                 self.shutdown.clone(),
                 self.resume.clone(),
             )));
+        }
+        let mut leds = self.leds.lock().await;
+        if leds.is_none() {
+            *leds = Some(tokio::spawn(led_live::run(self.shutdown.clone())));
         }
 
         log::info!("Plugin initialized");
@@ -107,6 +114,11 @@ async fn shutdown() {
         && let Err(err) = watcher.await
     {
         log::error!("Device watcher failed: {err}");
+    }
+    if let Some(leds) = HANDLER.leds.lock().await.take()
+        && let Err(err) = leds.await
+    {
+        log::error!("LED live task failed: {err}");
     }
 }
 

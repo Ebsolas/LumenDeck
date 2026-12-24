@@ -6,6 +6,8 @@ use crate::led_config::LedConfig;
 
 /// Default UDP port on 127.0.0.1 for swipe datagrams. `0` disables.
 pub const DEFAULT_STRIP_SWIPE_PORT: u16 = 19844;
+/// Default UDP port on 127.0.0.1 for live LED JSON. `0` disables.
+pub const DEFAULT_LED_UDP_PORT: u16 = 19845;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
@@ -24,6 +26,8 @@ pub struct Config {
     /// Optional full-width strip underlay (jpeg/png/bmp), composited under the
     /// four encoder tiles before BGPIC. Relative paths are from the config dir.
     pub strip_background: Option<String>,
+    /// UDP port on 127.0.0.1 for live LED JSON from LumenDeck. `0` disables.
+    pub led_udp_port: u16,
 }
 
 impl Default for Config {
@@ -35,6 +39,7 @@ impl Default for Config {
             strip_as_knob_press: false,
             strip_swipe_port: DEFAULT_STRIP_SWIPE_PORT,
             strip_background: None,
+            led_udp_port: DEFAULT_LED_UDP_PORT,
         }
     }
 }
@@ -52,6 +57,10 @@ pub fn load() -> Config {
 
     config.leds = config.leds.resolved_colors();
     config
+}
+
+pub fn leds_toml_path() -> Option<PathBuf> {
+    config_path("leds.toml")
 }
 
 pub fn strip_background_path(cfg: &Config) -> Option<PathBuf> {
@@ -106,6 +115,7 @@ brightness = 60
         assert!(!cfg.strip_as_knob_press);
         assert_eq!(cfg.strip_swipe_port, DEFAULT_STRIP_SWIPE_PORT);
         assert_eq!(cfg.strip_background, None);
+        assert_eq!(cfg.led_udp_port, DEFAULT_LED_UDP_PORT);
         assert_eq!(cfg.leds.brightness, 60);
     }
 
@@ -116,11 +126,13 @@ brightness = 60
 strip_as_knob_press = true
 strip_swipe_port = 0
 strip_background = "underlay.jpg"
+led_udp_port = 0
 "#,
         )
         .unwrap();
         assert!(cfg.strip_as_knob_press);
         assert_eq!(cfg.strip_swipe_port, 0);
         assert_eq!(cfg.strip_background.as_deref(), Some("underlay.jpg"));
+        assert_eq!(cfg.led_udp_port, 0);
     }
 }

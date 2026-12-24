@@ -84,6 +84,18 @@ impl ManagedDevice {
         .await
     }
 
+    pub async fn set_leds(
+        &self,
+        brightness: u8,
+        colors: &[[u8; 3]],
+    ) -> Result<(), MirajazzError> {
+        self.with_awake_device(async |device| {
+            device.set_led_brightness(brightness.min(100)).await?;
+            device.set_led_colors(colors).await
+        })
+        .await
+    }
+
     pub async fn set_brightness(&self, brightness: u8) -> Result<(), MirajazzError> {
         // LIG 0 leaves these panels lit. HAN sleeps them; nonzero LIG wakes them.
         if brightness == 0 {

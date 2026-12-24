@@ -46,7 +46,7 @@ Requires OpenDeck 2.5.0 or newer
 Create `~/.config/opendeck-akp05/config.toml`.
 (Windows: `%APPDATA%\opendeck-akp05\config.toml`, macOS: `~/Library/Application Support/opendeck-akp05/config.toml`)
 
-This tree is the **0.12.0-lumen1** fork used with LumenDeck. Existing
+This tree is the **0.12.0-lumen2** fork used with LumenDeck. Existing
 `%APPDATA%\opendeck-akp05\config.toml` keys (`bgpic`, `vibration`, `[leds]`)
 are unchanged. New optional keys:
 
@@ -63,6 +63,9 @@ are unchanged. New optional keys:
 # through; this is a software underlay. Path is relative to the config dir if
 # not absolute.
 # strip_background = "strip-bg.jpg"
+
+# Live knob LED JSON from LumenDeck on 127.0.0.1. 0 disables. Default 19845.
+# led_udp_port = 19845
 ```
 
 Swipe datagram (UTF-8 JSON, one UDP packet):
@@ -78,6 +81,20 @@ Long press: `touchscreenPress.hold=true` is sent only when the HID report
 includes a section release (`state == 0` on `0x40`–`0x43`, or a coordinate
 release). Press-only firmware gets `hold=false`. Holds are not invented by
 timer.
+
+Live LED datagram (UTF-8 JSON, one UDP packet to `127.0.0.1:19845`):
+
+```json
+{"v":1,"src":"lumendeck","type":"leds","brightness":60,"colors":[[255,0,0],[0,255,0],[0,0,255],[255,255,0]]}
+{"v":1,"src":"lumendeck","type":"leds","off":true}
+```
+
+`brightness` is 0–100 (clamped). `colors` is up to four RGB triples 0–255
+(missing entries repeat the last). `off: true` writes brightness 0 and black.
+HID writes use the same device lock as image updates. The last requested LED
+state is kept and reapplied after a device reconnect. `leds.toml` mtime
+changes are applied live the same way. With no UDP message and no Static
+`[leds]` section, behaviour matches v0.12.0 (no LED HID).
 
 This zip is **Windows-only** (`CodePathWin`). Restore stock v0.12.0 from the
 ISO `opendeck-akp05.plugin.zip` if you need Linux/mac binaries.
