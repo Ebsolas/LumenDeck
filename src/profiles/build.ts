@@ -97,7 +97,7 @@ function diskAction(uuid: string): DiskAction {
     disable_automatic_states: false,
     visible_in_action_list: true,
     supported_in_multi_actions: true,
-    property_inspector: "pi/index.html",
+    property_inspector: `plugins/${PLUGIN}/pi/index.html`,
     controllers: def.controllers,
     encoder,
     states: [state],
@@ -260,7 +260,8 @@ function simAction(): DiskAction {
     disable_automatic_states: false,
     visible_in_action_list: true,
     supported_in_multi_actions: true,
-    property_inspector: "propertyInspector/inputSimulation.html",
+    property_inspector:
+      "plugins/com.amansprojects.starterpack.sdPlugin/propertyInspector/inputSimulation.html",
     controllers: ["Keypad", "Encoder"],
     encoder: {
       icon: "",
